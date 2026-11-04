@@ -1,0 +1,216 @@
+import http from "./http";
+import type {
+  AccountStatus,
+  IAutopsyItem,
+  IDashboard,
+  IDropboxEntry,
+  IDropboxFileWithUrl,
+  IMonthlyCase,
+  INotification,
+  IProfessionalItem,
+  IStatistics,
+  ITask,
+  ITaskPayload,
+  IUser,
+} from "@/types";
+
+type Wrapped<T> = { data: T; message?: string; success?: boolean };
+
+const csv = (v?: string[]) => (v && v.length ? v.join(",") : undefined);
+
+// ================= AUTH =================
+export const authApi = {
+  login: (email: string, password: string) =>
+    http.post<Wrapped<{ accessToken: string; refreshToken: string }>>("/api/auth/login", {
+      email,
+      password,
+    }),
+  changePassword: (oldPassword: string, newPassword: string) =>
+    http.post<{ message: string }>("/api/auth/change-password", { oldPassword, newPassword }),
+};
+
+// ================= USERS =================
+export const userApi = {
+  profile: () => http.get<Wrapped<IUser>>("/api/user/profile").then((r) => r.data),
+  updateProfile: (payload: Partial<IUser>) =>
+    http.patch<Wrapped<IUser>>("/api/user/profile", payload).then((r) => r.data),
+  activeUsers: () => http.get<Wrapped<IUser[]>>("/api/user/active-users").then((r) => r.data),
+  byId: (id: string) => http.get<Wrapped<IUser>>(`/api/user/users/${id}`).then((r) => r.data),
+  completedStats: (id: string) =>
+    http
+      .get<Wrapped<IStatisticsSummary>>(`/api/user/users/${id}/completed-tasks`)
+      .then((r) => r.data),
+
+  /** Backend ẩn tài khoản bị khoá khi không truyền status → gọi 2 lần để lấy đủ */
+  allAccounts: async () => {
+    const [rest, disabled] = await Promise.all([
+      http.get<Wrapped<IUser[]>>("/api/auth/admin/users").then((r) => r.data),
+      http
+        .get<Wrapped<IUser[]>>("/api/auth/admin/users", { params: { status: "disabled" } })
+        .then((r) => r.data),
+    ]);
+    return [...rest, ...disabled];
+  },
+  byStatus: (status?: AccountStatus) =>
+    http
+      .get<Wrapped<IUser[]>>("/api/auth/admin/users", { params: { status } })
+      .then((r) => r.data),
+  approve: (id: string) => http.patch(`/api/auth/admin/users/${id}/approve`),
+  reject: (id: string) => http.patch(`/api/auth/admin/users/${id}/reject`),
+  disable: (id: string) => http.patch(`/api/auth/admin/users/${id}/disable`),
+  enable: (id: string) => http.patch(`/api/auth/admin/users/${id}/enable`),
+};
+
+export interface IStatisticsSummary {
+  thamGiaVuViec: number;
+  tongHoSo: number;
+  hoanThanhHoSo: number;
+  thamMuuVanBan: number;
+  treHan: number;
+}
+
+// ================= DASHBOARD / STATS =================
+export const statsApi = {
+  dashboard: () => http.get<Wrapped<IDashboard>>("/api/user/dashboard").then((r) => r.data),
+  full: (month: number, year: number) =>
+    http.get<IStatistics & { success: boolean }>("/api/user/statistics", {
+      params: { month, year },
+    }),
+};
+
+// ================= TASKS =================
+export const taskApi = {
+  all: (month: number, year: number) =>
+    http.get<Wrapped<ITask[]>>("/api/tasks", { params: { month, year } }).then((r) => r.data),
+  filter: (params: {
+    status?: string;
+    category?: string;
+    userId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }) => http.get<Wrapped<ITask[]>>("/api/tasks/filter", { params }).then((r) => r.data),
+  detail: (id: string) => http.get<Wrapped<ITask>>(`/api/tasks/${id}`).then((r) => r.data),
+  create: (payload: ITaskPayload) =>
+    http.post<Wrapped<ITask>>("/api/tasks", payload).then((r) => r.data),
+  update: (id: string, payload: ITaskPayload) =>
+    http.put<Wrapped<ITask>>(`/api/tasks/${id}`, payload).then((r) => r.data),
+  approve: (id: string) => http.patch(`/api/tasks/${id}/approve`),
+  /** Xoá hẳn nhiệm vụ (kèm thư mục Dropbox) */
+  remove: (id: string) => http.delete(`/api/tasks/${id}`),
+};
+
+// ================= PROFESSIONAL CASES =================
+export interface ProfessionalFilter {
+  month?: number;
+  year?: number;
+  keyword?: string;
+  caseTypes?: string[];
+  progressList?: string[];
+  officerIds?: string[];
+  fromDate?: string;
+  toDate?: string;
+  hasImages?: boolean;
+}
+
+export const professionalApi = {
+  months: () =>
+    http.get<Wrapped<IMonthlyCase[]>>("/api/professional-cases").then((r) => r.data),
+  createMonth: (caseMonth: number, caseYear: number) =>
+    http
+      .post<Wrapped<IMonthlyCase>>("/api/professional-cases", { caseMonth, caseYear })
+      .then((r) => r.data),
+  filter: (p: ProfessionalFilter) =>
+    http
+      .get<Wrapped<IProfessionalItem[]>>("/api/professional-cases/filter", {
+        params: {
+          ...p,
+          caseTypes: csv(p.caseTypes),
+          progressList: csv(p.progressList),
+          officerIds: csv(p.officerIds),
+        },
+      })
+      .then((r) => r.data),
+  add: (payload: Record<string, unknown>) => http.post("/api/professional-cases/item", payload),
+  update: (itemId: string, payload: Record<string, unknown>) =>
+    http.patch(`/api/professional-cases/item/${itemId}`, payload),
+  remove: (itemId: string) => http.delete(`/api/professional-cases/item/${itemId}`),
+  setDeadline: (caseId: string, itemId: string, submissionDeadline: string) =>
+    http.patch(`/api/professional-cases/${caseId}/items/${itemId}/deadline`, {
+      submissionDeadline,
+    }),
+  exportExcel: (caseId: string) =>
+    http.get<Blob>(`/api/professional-cases/export/${caseId}`, { responseType: "blob" }),
+};
+
+// ================= AUTOPSY CASES =================
+export interface AutopsyFilter {
+  month?: number;
+  year?: number;
+  keyword?: string;
+  officerIds?: string[];
+  form?: string[];
+  timeCategory?: string[];
+  hasAssignment?: boolean;
+  paymentStatus?: string[];
+  fromDate?: string;
+  toDate?: string;
+}
+
+export const autopsyApi = {
+  months: () => http.get<Wrapped<IMonthlyCase[]>>("/api/autopsy-cases").then((r) => r.data),
+  createMonth: (caseMonth: number, caseYear: number) =>
+    http
+      .post<Wrapped<IMonthlyCase>>("/api/autopsy-cases", { caseMonth, caseYear })
+      .then((r) => r.data),
+  filter: (p: AutopsyFilter) =>
+    http
+      .get<Wrapped<IAutopsyItem[]>>("/api/autopsy-cases/filter", {
+        params: {
+          ...p,
+          officerIds: csv(p.officerIds),
+          form: csv(p.form),
+          timeCategory: csv(p.timeCategory),
+          paymentStatus: csv(p.paymentStatus),
+        },
+      })
+      .then((r) => r.data),
+  add: (payload: Record<string, unknown>) => http.post("/api/autopsy-cases/item", payload),
+  update: (itemId: string, payload: Record<string, unknown>) =>
+    http.patch(`/api/autopsy-cases/item/${itemId}`, payload),
+  remove: (itemId: string) => http.delete(`/api/autopsy-cases/item/${itemId}`),
+  exportExcel: (caseId: string) =>
+    http.get<Blob>(`/api/autopsy-cases/export/${caseId}`, { responseType: "blob" }),
+};
+
+// ================= NOTIFICATIONS =================
+export const notificationApi = {
+  /** 100 thông báo mới nhất của toàn hệ thống */
+  all: () => http.get<INotification[]>("/api/notifications/all"),
+  mine: () => http.get<INotification[]>("/api/notifications"),
+  unreadCount: () => http.get<{ count: number }>("/api/notifications/unread-count"),
+  markRead: (id: string) => http.patch(`/api/notifications/${id}/read`),
+};
+
+// ================= DROPBOX =================
+export const dropboxApi = {
+  /** Liệt kê thư mục con + file (dữ liệu thô của Dropbox) */
+  list: (folder: string) =>
+    http.post<{ entries?: IDropboxEntry[]; error_summary?: string }>("/api/dropbox/list", {
+      folder,
+    }),
+  /** Danh sách file kèm link xem trực tiếp */
+  filesWithUrl: (path: string) => http.post<IDropboxFileWithUrl[]>("/api/dropbox/all", { path }),
+  upload: (file: File, path: string, onProgress?: (p: number) => void) => {
+    const fd = new FormData();
+    fd.append("path", path);
+    fd.append("file", file);
+    return http.post<{ url: string }>("/api/dropbox/upload/single", fd, {
+      timeout: 0,
+      onUploadProgress: (e) => e.total && onProgress?.(Math.round((e.loaded / e.total) * 100)),
+    });
+  },
+  remove: (path: string) => http.delete("/api/dropbox/delete", { data: { path } }),
+  rename: (from: string, to: string) => http.put("/api/dropbox/rename", { from, to }),
+  /** Backend luôn tạo dưới /app/<folderName> */
+  createFolder: (folderName: string) => http.post("/api/dropbox/create-folder", { folderName }),
+};

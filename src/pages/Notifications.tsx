@@ -1,0 +1,158 @@
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Badge, Button, Card, Empty, Flex, Input, Select, Segmented, Table, Typography } from "antd";
+import { CheckOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
+import { notificationApi } from "@/api";
+import { getErrorMessage } from "@/api/http";
+import { MetaTag, PageHeader } from "@/components/common";
+import { NOTIFICATION_TYPE, OPTIONS } from "@/constants";
+import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
+import { fmtDateTime, matches } from "@/utils/format";
+import type { INotification } from "@/types";
+
+const { Text } = Typography;
+
+export default function Notifications() {
+  const { message } = App.useApp();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [scope, setScope] = useState<"all" | "mine">("all");
+  const [types, setTypes] = useState<string[]>([]);
+  const [recipient, setRecipient] = useState<string>();
+  const [read, setRead] = useState<"all" | "unread" | "read">("all");
+  const [keyword, setKeyword] = useState("");
+  const nameMap = useUserNameMap();
+  const { options: userOptions } = useActiveUsers();
+
+  const q = useQuery({
+    queryKey: ["notifications", scope],
+    queryFn: scope === "all" ? notificationApi.all : notificationApi.mine,
+    refetchInterval: 60_000,
+  });
+
+  const rows = useMemo(
+    () =>
+      (q.data || [])
+        .filter((n) => !types.length || types.includes(n.type))
+        .filter((n) => scope === "mine" || !recipient || n.userId === recipient)
+        .filter((n) => read === "all" || (read === "unread" ? !n.isRead : n.isRead))
+        .filter((n) => matches(keyword, n.title, n.body)),
+    [q.data, types, recipient, read, keyword, scope],
+  );
+
+  const markRead = async (ids: string[]) => {
+    try {
+      await Promise.all(ids.map((id) => notificationApi.markRead(id)));
+      qc.invalidateQueries({ queryKey: ["notifications"] });
+    } catch (e) {
+      message.error(getErrorMessage(e));
+    }
+  };
+
+  const goTo = (n: INotification) => {
+    if (n.data?.taskId) navigate(`/tasks?open=${n.data.taskId}`);
+    else if (n.type.startsWith("PROFESSIONAL")) navigate("/professional");
+    else if (n.type.startsWith("AUTOPSY")) navigate("/autopsy");
+    if (scope === "mine" && !n.isRead) markRead([n._id]);
+  };
+
+  const unreadMine = scope === "mine" ? rows.filter((n) => !n.isRead) : [];
+
+  return (
+    <>
+      <PageHeader
+        title="Thông báo"
+        subtitle={
+          scope === "all"
+            ? "Nhật ký hoạt động: 100 thông báo gần nhất gửi tới mọi tài khoản"
+            : "Thông báo gửi tới tài khoản quản trị của bạn"
+        }
+        extra={
+          <>
+            {unreadMine.length > 0 && (
+              <Button icon={<CheckOutlined />} onClick={() => markRead(unreadMine.map((n) => n._id))}>
+                Đánh dấu đã đọc ({unreadMine.length})
+              </Button>
+            )}
+            <Button icon={<ReloadOutlined />} onClick={() => q.refetch()} loading={q.isFetching}>
+              Làm mới
+            </Button>
+          </>
+        }
+      />
+
+      <Card styles={{ body: { padding: 0 } }}>
+        <Flex wrap gap={10} style={{ padding: 16 }}>
+          <Segmented
+            value={scope}
+            onChange={(v) => setScope(v as typeof scope)}
+            options={[
+              { value: "all", label: "Toàn hệ thống" },
+              { value: "mine", label: "Của tôi" },
+            ]}
+          />
+          <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm tiêu đề, nội dung…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 220 }} />
+          <Select mode="multiple" allowClear placeholder="Loại thông báo" options={OPTIONS.notificationType} value={types} onChange={setTypes} style={{ minWidth: 200 }} maxTagCount="responsive" />
+          {scope === "all" && (
+            <Select allowClear showSearch optionFilterProp="label" placeholder="Người nhận" options={userOptions} value={recipient} onChange={setRecipient} style={{ width: 190 }} />
+          )}
+          <Select
+            value={read}
+            onChange={setRead}
+            style={{ width: 130 }}
+            options={[
+              { value: "all", label: "Tất cả" },
+              { value: "unread", label: "Chưa đọc" },
+              { value: "read", label: "Đã đọc" },
+            ]}
+          />
+        </Flex>
+
+        <Table<INotification>
+          rowKey="_id"
+          loading={q.isLoading}
+          dataSource={rows}
+          scroll={{ x: 900 }}
+          pagination={{ pageSize: 20, showTotal: (t) => `${t} thông báo`, hideOnSinglePage: true }}
+          onRow={(n) => ({ onClick: () => goTo(n), style: { cursor: "pointer" } })}
+          locale={{ emptyText: <Empty description="Không có thông báo" /> }}
+          columns={[
+            {
+              title: "Thông báo",
+              render: (_, n) => (
+                <Flex gap={10} align="flex-start">
+                  <Badge dot={!n.isRead} offset={[-2, 8]}>
+                    <span style={{ display: "inline-block", width: 6 }} />
+                  </Badge>
+                  <div>
+                    <div style={{ fontWeight: n.isRead ? 400 : 600 }}>{n.title}</div>
+                    <Text type="secondary" style={{ fontSize: 13 }}>
+                      {n.body}
+                    </Text>
+                  </div>
+                </Flex>
+              ),
+            },
+            { title: "Loại", dataIndex: "type", width: 190, render: (t) => <MetaTag meta={NOTIFICATION_TYPE[t as keyof typeof NOTIFICATION_TYPE]} /> },
+            ...(scope === "all"
+              ? [{ title: "Người nhận", dataIndex: "userId", width: 170, render: (id: string) => nameMap.get(id) || <Text type="secondary">Tài khoản đã xoá</Text> }]
+              : []),
+            {
+              title: "Thời gian",
+              dataIndex: "createdAt",
+              width: 170,
+              render: (v: string) => (
+                <div>
+                  <div>{dayjs(v).fromNow()}</div>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{fmtDateTime(v)}</Text>
+                </div>
+              ),
+            },
+          ]}
+        />
+      </Card>
+    </>
+  );
+}
