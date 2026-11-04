@@ -353,7 +353,7 @@ export default function Autopsy() {
                                     okText: "Xoá",
                                     okButtonProps: { danger: true },
                                     cancelText: "Huỷ",
-                                    onOk: () => remove.mutateAsync(i._id),
+                                    onOk: () => remove.mutateAsync(i._id).catch(() => {}),
                                   });
                               },
                             }}

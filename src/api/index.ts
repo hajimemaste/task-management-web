@@ -95,8 +95,12 @@ export const taskApi = {
   update: (id: string, payload: ITaskPayload) =>
     http.put<Wrapped<ITask>>(`/api/tasks/${id}`, payload).then((r) => r.data),
   approve: (id: string) => http.patch(`/api/tasks/${id}/approve`),
-  /** Xoá hẳn nhiệm vụ (kèm thư mục Dropbox) */
-  remove: (id: string) => http.delete(`/api/tasks/${id}`),
+  /**
+   * Xoá hẳn nhiệm vụ (kèm thư mục Dropbox).
+   * Dùng route /cancel vì backend đang chạy xử lý nó bằng cách xoá khỏi DB
+   * (route DELETE mới chỉ có sau khi deploy bản backend mới).
+   */
+  remove: (id: string) => http.patch(`/api/tasks/${id}/cancel`),
 };
 
 // ================= PROFESSIONAL CASES =================

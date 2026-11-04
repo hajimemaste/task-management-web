@@ -128,7 +128,7 @@ export default function Tasks() {
       okText: "Xoá",
       okButtonProps: { danger: true },
       cancelText: "Huỷ",
-      onOk: () => remove.mutateAsync(t._id),
+      onOk: () => remove.mutateAsync(t._id).catch(() => {}),
     });
 
   const confirmApprove = (t: ITask) =>
@@ -137,7 +137,7 @@ export default function Tasks() {
       content: t.title,
       okText: "Duyệt",
       cancelText: "Huỷ",
-      onOk: () => approve.mutateAsync(t._id),
+      onOk: () => approve.mutateAsync(t._id).catch(() => {}),
     });
 
   const openEdit = (t: ITask) => {

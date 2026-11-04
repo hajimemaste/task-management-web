@@ -102,7 +102,7 @@ export default function Users() {
       okText: text.ok,
       cancelText: "Huỷ",
       okButtonProps: { danger: text.danger },
-      onOk: () => action.mutateAsync({ id: u._id, kind }),
+      onOk: () => action.mutateAsync({ id: u._id, kind }).catch(() => {}),
     });
   };
 

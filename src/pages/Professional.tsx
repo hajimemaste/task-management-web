@@ -124,7 +124,7 @@ export default function Professional() {
       okText: "Xoá",
       okButtonProps: { danger: true },
       cancelText: "Huỷ",
-      onOk: () => remove.mutateAsync(i._id),
+      onOk: () => remove.mutateAsync(i._id).catch(() => {}),
     });
 
   const exportExcel = async () => {
