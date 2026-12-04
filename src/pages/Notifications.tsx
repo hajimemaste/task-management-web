@@ -6,7 +6,7 @@ import { CheckOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons
 import dayjs from "dayjs";
 import { notificationApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { MetaTag, PageHeader } from "@/components/common";
+import { MetaTag, PageHeader, stackColumns } from "@/components/common";
 import { NOTIFICATION_TYPE, OPTIONS } from "@/constants";
 import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
 import { fmtDateTime, matches } from "@/utils/format";
@@ -87,7 +87,7 @@ export default function Notifications() {
       />
 
       <Card styles={{ body: { padding: 0 } }}>
-        <Flex wrap gap={10} style={{ padding: 16 }}>
+        <Flex wrap gap={10} className="filter-bar" style={{ padding: 16 }}>
           {isAdmin && (
             <Segmented
               value={scope}
@@ -115,7 +115,7 @@ export default function Notifications() {
           />
         </Flex>
 
-        <Table<INotification>
+        <Table<INotification> className="table-stack"
           rowKey="_id"
           loading={q.isLoading}
           dataSource={rows}
@@ -123,7 +123,7 @@ export default function Notifications() {
           pagination={{ pageSize: 20, showTotal: (t) => `${t} thông báo`, hideOnSinglePage: true }}
           onRow={(n) => ({ onClick: () => goTo(n), style: { cursor: "pointer" } })}
           locale={{ emptyText: <Empty description="Không có thông báo" /> }}
-          columns={[
+          columns={stackColumns([
             {
               title: "Thông báo",
               render: (_, n) => (
@@ -155,7 +155,7 @@ export default function Notifications() {
                 </div>
               ),
             },
-          ]}
+          ])}
         />
       </Card>
     </>

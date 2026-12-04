@@ -33,7 +33,7 @@ import {
 } from "@ant-design/icons";
 import { dropboxApi, taskApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { PageHeader } from "@/components/common";
+import { PageHeader, stackColumns } from "@/components/common";
 import { cleanName, fileIcon } from "@/components/FileList";
 import { fmtDateTime, fmtSize, matches } from "@/utils/format";
 import type { IDropboxEntry } from "@/types";
@@ -258,14 +258,14 @@ export default function Files() {
         {uploading !== null && <Progress percent={uploading} style={{ marginBottom: 16 }} />}
 
         {view === "list" ? (
-          <Table<IDropboxEntry>
+          <Table<IDropboxEntry> className="table-stack"
             rowKey="id"
             loading={list.isLoading}
             dataSource={entries}
             pagination={{ pageSize: 30, hideOnSinglePage: true }}
             onRow={(e) => ({ onClick: () => open(e), style: { cursor: "pointer" } })}
             locale={{ emptyText: <Empty description="Thư mục trống" /> }}
-            columns={[
+            columns={stackColumns([
               {
                 title: "Tên",
                 render: (_, e) => (
@@ -286,7 +286,7 @@ export default function Files() {
                   </Dropdown>
                 ),
               },
-            ]}
+            ])}
           />
         ) : entries.length ? (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12 }}>

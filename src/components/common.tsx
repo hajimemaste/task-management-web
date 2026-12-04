@@ -265,3 +265,23 @@ export const ExpandableText = ({ text, lines = 2, className }: { text?: string; 
     </div>
   );
 };
+
+/**
+ * Bảng dạng thẻ trên điện thoại: gắn nhãn cột (data-label) vào từng ô,
+ * đánh dấu cột chính (tiêu đề thẻ) và cột thao tác. Dùng kèm className="table-stack".
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const stackColumns = <C extends { title?: any; onCell?: (r: any, i?: number) => any }>(cols: C[], mainIndex = 0): C[] =>
+  cols.map((c, i) => {
+    const label = typeof c.title === "string" && c.title ? c.title : undefined;
+    const cls = i === mainIndex ? "stack-main" : !label ? "stack-actions" : "";
+    const prev = c.onCell;
+    return {
+      ...c,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      onCell: (r: any, idx?: number) => {
+        const base = prev?.(r, idx) ?? {};
+        return { ...base, "data-label": i === mainIndex ? undefined : label, className: [base.className, cls].filter(Boolean).join(" ") || undefined };
+      },
+    };
+  });

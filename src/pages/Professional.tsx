@@ -40,7 +40,7 @@ import {
 import dayjs, { type Dayjs } from "dayjs";
 import { professionalApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { ExpandableText, MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard } from "@/components/common";
+import { ExpandableText, MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns } from "@/components/common";
 import { CASE_PROGRESS, CASE_TYPE, DONE_PROGRESS, OPTIONS } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
 import { DATE_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
@@ -218,7 +218,7 @@ function ProfessionalMonth() {
       </Row>
 
       <Card styles={{ body: { padding: 0 } }}>
-        <Flex wrap gap={10} style={{ padding: 16 }}>
+        <Flex wrap gap={10} className="filter-bar" style={{ padding: 16 }}>
           <Input
             allowClear
             prefix={<SearchOutlined />}
@@ -267,7 +267,7 @@ function ProfessionalMonth() {
           )}
         </Flex>
 
-        <Table<IProfessionalItem>
+        <Table<IProfessionalItem> className="table-stack"
           rowKey="_id"
           loading={items.isLoading}
           dataSource={rows}
@@ -276,7 +276,7 @@ function ProfessionalMonth() {
           rowClassName={(i) => (deadlineInfo(i)?.late && !deadlineInfo(i)?.done ? "row-overdue" : "")}
           locale={{ emptyText: <Empty description={hasFilter ? "Không có hồ sơ phù hợp" : "Tháng này chưa có hồ sơ"} /> }}
           onRow={(i) => ({ onDoubleClick: () => setEditing(i) })}
-          columns={[
+          columns={stackColumns([
             { title: "Ngày", dataIndex: "workDate", width: 112, fixed: "left", className: "nowrap", render: fmtDate },
             {
               title: "Nội dung",
@@ -354,7 +354,7 @@ function ProfessionalMonth() {
                 </Dropdown>
               ),
             },
-          ]}
+          ], 1)}
         />
       </Card>
 

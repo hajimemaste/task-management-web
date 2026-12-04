@@ -34,7 +34,7 @@ import {
 import dayjs, { type Dayjs } from "dayjs";
 import { dropboxApi, taskApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { FilterChips, MetaTag, MonthSwitcher, PageHeader, UserAvatar } from "@/components/common";
+import { FilterChips, MetaTag, MonthSwitcher, PageHeader, UserAvatar, stackColumns } from "@/components/common";
 import TaskForm from "@/components/TaskForm";
 import FileList from "@/components/FileList";
 import { ASSIGNMENT_STATUS, OPTIONS, TASK_CATEGORY, TASK_STATUS } from "@/constants";
@@ -278,7 +278,7 @@ export default function Tasks() {
       />
 
       <Card styles={{ body: { padding: 0 } }}>
-        <Flex wrap gap={12} justify="space-between" style={{ padding: 16 }}>
+        <Flex wrap gap={12} className="filter-bar" justify="space-between" style={{ padding: 16 }}>
           <Space wrap>
             {isAdmin && (
               <Segmented
@@ -328,7 +328,7 @@ export default function Tasks() {
           />
         </div>
 
-        <Table<ITask>
+        <Table<ITask> className="table-stack"
           rowKey="_id"
           loading={loading}
           dataSource={rows}
@@ -337,7 +337,7 @@ export default function Tasks() {
           rowClassName={(t) => (t.status === "OVERDUE" ? "row-overdue" : "")}
           onRow={(t) => ({ onClick: () => setDetailId(t._id), style: { cursor: "pointer" } })}
           locale={{ emptyText: <Empty description="Không có nhiệm vụ" /> }}
-          columns={[
+          columns={stackColumns([
             {
               title: "Nhiệm vụ",
               render: (_, t) => (
@@ -436,7 +436,7 @@ export default function Tasks() {
                 );
               },
             },
-          ]}
+          ])}
         />
       </Card>
 

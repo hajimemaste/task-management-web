@@ -13,7 +13,7 @@ import {
   TeamOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
-import { FilterChips, MonthSwitcher, PageHeader, StatCard, UserAvatar } from "@/components/common";
+import { FilterChips, MonthSwitcher, PageHeader, StatCard, UserAvatar, stackColumns } from "@/components/common";
 import { RankList, TrendChart } from "@/components/charts";
 import ProfileDrawer from "@/components/ProfileDrawer";
 import { useAuth } from "@/auth/AuthContext";
@@ -264,7 +264,7 @@ export default function Statistics() {
             )}
           </>
         ) : (
-          <Table<IUserStatistic>
+          <Table<IUserStatistic> className="table-stack"
             rowKey="userId"
             loading={loading}
             dataSource={rows}
@@ -272,7 +272,7 @@ export default function Statistics() {
             scroll={{ x: 860 }}
             onRow={(r) => ({ onClick: () => openProfile(r.userId), style: { cursor: "pointer" } })}
             locale={{ emptyText: <Empty description="Chưa có dữ liệu" /> }}
-            columns={[
+            columns={stackColumns([
               {
                 title: "Cán bộ",
                 render: (_, r) => (
@@ -327,7 +327,7 @@ export default function Statistics() {
                 sorter: (a, b) => a.tongQuan.treHan - b.tongQuan.treHan,
                 render: (_, r) => (r.tongQuan.treHan ? <Tag color="error" bordered={false} className="meta-tag">{r.tongQuan.treHan}</Tag> : 0),
               },
-            ]}
+            ])}
           />
         )}
       </Card>

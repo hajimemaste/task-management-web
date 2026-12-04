@@ -38,7 +38,7 @@ import {
 import dayjs, { type Dayjs } from "dayjs";
 import { autopsyApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard } from "@/components/common";
+import { MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns } from "@/components/common";
 import { AUTOPSY_FORM, OPTIONS, PAYMENT_STATUS, TIME_CATEGORY } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
 import { DATE_FMT, MONEY_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
@@ -277,7 +277,7 @@ function AutopsyMonth() {
               label: "Danh sách biên bản",
               children: (
                 <>
-                  <Flex wrap gap={10} style={{ padding: 16 }} align="center">
+                  <Flex wrap gap={10} className="filter-bar" style={{ padding: 16 }} align="center">
                     <Input
                       allowClear
                       prefix={<SearchOutlined />}
@@ -335,7 +335,7 @@ function AutopsyMonth() {
                     )}
                   </Flex>
 
-                  <Table<IAutopsyItem>
+                  <Table<IAutopsyItem> className="table-stack"
                     rowKey="_id"
                     loading={items.isLoading}
                     dataSource={rows}
@@ -344,7 +344,7 @@ function AutopsyMonth() {
                     pagination={{ pageSize: 15, showTotal: (t) => `${t} biên bản`, hideOnSinglePage: true }}
                     onRow={(i) => ({ onDoubleClick: () => setEditing(i) })}
                     locale={{ emptyText: <Empty description={hasFilter ? "Không có biên bản phù hợp" : "Tháng này chưa có biên bản"} /> }}
-                    columns={[
+                    columns={stackColumns([
                       { title: "Ngày", dataIndex: "executionDate", width: 112, className: "nowrap", render: fmtDate },
                       {
                         title: "Tử thi",
@@ -403,7 +403,7 @@ function AutopsyMonth() {
                           </Dropdown>
                         ),
                       },
-                    ]}
+                    ], 1)}
                   />
                 </>
               ),

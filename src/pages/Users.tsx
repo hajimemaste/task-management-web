@@ -34,7 +34,7 @@ import {
 import dayjs from "dayjs";
 import { taskApi, userApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { FilterChips, MetaTag, PageHeader, StatCard, UserAvatar } from "@/components/common";
+import { FilterChips, MetaTag, PageHeader, StatCard, UserAvatar, stackColumns } from "@/components/common";
 import { ACCOUNT_STATUS, GENDER, OPTIONS, TASK_STATUS } from "@/constants";
 import { fmtDate, fmtDateTime, matches } from "@/utils/format";
 import { DATE_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
@@ -198,7 +198,7 @@ export default function Users() {
           />
         </Flex>
 
-        <Table<IUser>
+        <Table<IUser> className="table-stack"
           rowKey="_id"
           loading={accounts.isLoading}
           dataSource={rows}
@@ -206,7 +206,7 @@ export default function Users() {
           pagination={{ pageSize: 12, showTotal: (t) => `${t} tài khoản`, hideOnSinglePage: true }}
           onRow={(u) => ({ onClick: () => setSelected(u), style: { cursor: "pointer" } })}
           locale={{ emptyText: <Empty description="Không có tài khoản" /> }}
-          columns={[
+          columns={stackColumns([
             {
               title: "Cán bộ",
               render: (_, u) => (
@@ -276,7 +276,7 @@ export default function Users() {
                 );
               },
             },
-          ]}
+          ])}
         />
       </Card>
 
