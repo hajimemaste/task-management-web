@@ -192,6 +192,7 @@ export default function Statistics() {
             placeholder="Tìm cán bộ…"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
+            className="stats-search"
             style={{ width: 200 }}
           />
         }

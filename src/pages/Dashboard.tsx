@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Card, Col, Empty, Flex, List, Progress, Row, Segmented, Skeleton, Table, Tag, Typography } from "antd";
+import { Alert, Card, Col, Empty, Flex, List, Row, Segmented, Skeleton, Tag, Typography } from "antd";
 import {
   BellOutlined,
   CheckCircleOutlined,
@@ -13,7 +13,7 @@ import {
 import dayjs from "dayjs";
 import { autopsyApi, professionalApi, statsApi, taskApi, userApi } from "@/api";
 import { MetaTag, MonthSwitcher, PageHeader, StatCard, UserAvatar } from "@/components/common";
-import { HBarChart, TrendChart } from "@/components/charts";
+import { HBarChart, TrendChart, RankList } from "@/components/charts";
 import { HeroRingCard, SplitBarCard } from "@/components/highlights";
 import { CASE_TYPE, DONE_PROGRESS, NOTIFICATION_TYPE, TASK_CATEGORY, TASK_STATUS } from "@/constants";
 import { fmtDate, fmtMoney, refName } from "@/utils/format";
@@ -259,13 +259,13 @@ export default function Dashboard() {
               renderItem={(t) => (
                 <div className="list-item-hover" onClick={() => navigate(`/tasks?open=${t._id}`)}>
                   <Flex justify="space-between" gap={12}>
-                    <div style={{ minWidth: 0 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="truncate" style={{ fontWeight: 500 }}>{t.title}</div>
                       <Text type="secondary" style={{ fontSize: 12 }}>
                         {t.assignments.map((a) => refName(a.userId)).join(", ")}
                       </Text>
                     </div>
-                    <Text type="secondary" style={{ whiteSpace: "nowrap", fontSize: 12 }}>Hạn {fmtDate(t.deadline)}</Text>
+                    <Text type="secondary" style={{ whiteSpace: "nowrap", fontSize: 12, flexShrink: 0 }}>Hạn {fmtDate(t.deadline)}</Text>
                   </Flex>
                 </div>
               )}
@@ -283,13 +283,13 @@ export default function Dashboard() {
                 return (
                   <div className="list-item-hover" onClick={() => navigate(`/tasks?open=${t._id}`)}>
                     <Flex justify="space-between" gap={12} align="center">
-                      <div style={{ minWidth: 0 }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="truncate" style={{ fontWeight: 500 }}>{t.title}</div>
                         <Text type="secondary" style={{ fontSize: 12 }}>
                           {t.assignments.map((a) => refName(a.userId)).join(", ")}
                         </Text>
                       </div>
-                      <Tag color={days < 0 ? "error" : days <= 1 ? "warning" : "default"} bordered={false} style={{ marginInlineEnd: 0 }}>
+                      <Tag color={days < 0 ? "error" : days <= 1 ? "warning" : "default"} bordered={false} style={{ marginInlineEnd: 0, flexShrink: 0 }}>
                         {days < 0 ? `Trễ ${-days} ngày` : days === 0 ? "Hôm nay" : `Còn ${days} ngày`}
                       </Tag>
                     </Flex>
@@ -311,14 +311,14 @@ export default function Dashboard() {
                 return (
                   <div className="list-item-hover">
                     <Flex justify="space-between" gap={12} align="center">
-                      <div style={{ minWidth: 0 }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="truncate" style={{ fontWeight: 500 }}>{i.content}</div>
-                        <Flex gap={6} align="center">
+                        <Flex gap={6} align="center" wrap style={{ marginTop: 4 }}>
                           <MetaTag meta={CASE_TYPE[i.caseType]} />
-                          <Text type="secondary" style={{ fontSize: 12 }}>Hạn {fmtDate(i.submissionDeadline)}</Text>
+                          <Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>Hạn {fmtDate(i.submissionDeadline)}</Text>
                         </Flex>
                       </div>
-                      <Tag color={days < 0 ? "error" : days <= 3 ? "warning" : "default"} bordered={false}>
+                      <Tag color={days < 0 ? "error" : days <= 3 ? "warning" : "default"} bordered={false} style={{ marginInlineEnd: 0, flexShrink: 0 }}>
                         {days < 0 ? `Trễ ${-days} ngày` : days === 0 ? "Hôm nay" : `Còn ${days} ngày`}
                       </Tag>
                     </Flex>
@@ -332,6 +332,7 @@ export default function Dashboard() {
         <Col xs={24} xl={14}>
           <Card
             title={`Bảng thành tích cán bộ — tháng ${m}/${y}`}
+            className="card-head-wrap"
             extra={
               <Segmented
                 size="small"
@@ -346,46 +347,24 @@ export default function Dashboard() {
             }
             styles={{ body: { padding: 0 } }}
           >
-            <Table
-              size="middle"
-              rowKey="userId"
-              loading={stats.isLoading}
-              dataSource={ranking}
-              pagination={{ pageSize: 6, hideOnSinglePage: true, size: "small" }}
-              columns={[
-                {
-                  title: "Cán bộ",
-                  render: (_, r, i) => (
-                    <Flex align="center" gap={10}>
-                      <Text type="secondary" style={{ width: 18 }}>{i + 1}</Text>
-                      <UserAvatar name={r.name} avatar={r.avatar} size={28} />
-                      <span>{r.name}</span>
-                    </Flex>
-                  ),
-                },
-                {
-                  title: "Hồ sơ hoàn thành",
-                  width: 170,
-                  render: (_, r) => (
-                    <Flex vertical gap={0}>
-                      <span>{r.tongQuan.hoanThanhHoSo} / {r.tongQuan.tongHoSo}</span>
-                      <Progress
-                        percent={r.tongQuan.tongHoSo ? Math.round((r.tongQuan.hoanThanhHoSo / r.tongQuan.tongHoSo) * 100) : 0}
-                        size="small"
-                        showInfo={false}
-                      />
-                    </Flex>
-                  ),
-                },
-                { title: "Tham mưu", dataIndex: ["tongQuan", "thamMuuVanBan"], width: 110, align: "right" },
-                {
-                  title: "Trễ hạn",
-                  width: 90,
-                  align: "right",
-                  render: (_, r) => (r.tongQuan.treHan ? <Tag color="error" bordered={false}>{r.tongQuan.treHan}</Tag> : 0),
-                },
-              ]}
-            />
+            {stats.isLoading ? (
+              <Skeleton active paragraph={{ rows: 5 }} style={{ padding: 20 }} />
+            ) : (
+              <div style={{ padding: "8px 8px 12px" }}>
+                <RankList
+                  limit={8}
+                  unit={rankBy === "hoso" ? "hồ sơ" : rankBy === "nhiemvu" ? "văn bản" : "lượt"}
+                  color={rankBy === "hoso" ? "#10B981" : rankBy === "nhiemvu" ? "#1F5EFF" : "#EF4444"}
+                  data={ranking.map((r) => ({
+                    id: r.userId,
+                    label: r.name,
+                    value: rankBy === "hoso" ? r.tongQuan.hoanThanhHoSo : rankBy === "nhiemvu" ? r.tongQuan.thamMuuVanBan : r.tongQuan.treHan,
+                    avatar: <UserAvatar name={r.name} avatar={r.avatar} size={36} />,
+                    sub: `${r.tongQuan.hoanThanhHoSo}/${r.tongQuan.tongHoSo} hồ sơ · ${r.tongQuan.thamMuuVanBan} tham mưu · ${r.tongQuan.treHan} trễ`,
+                  }))}
+                />
+              </div>
+            )}
           </Card>
         </Col>
         <Col span={24}>
@@ -411,7 +390,7 @@ export default function Dashboard() {
                   }}
                 >
                   <Flex justify="space-between" gap={12} align="center">
-                    <div style={{ minWidth: 0 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="truncate" style={{ fontWeight: n.isRead ? 400 : 600 }}>{n.title}</div>
                       <Text type="secondary" className="truncate" style={{ fontSize: 12, display: "block" }}>
                         {n.body}

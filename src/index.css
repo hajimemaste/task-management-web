@@ -2184,3 +2184,150 @@ body {
     display: none !important;
   }
 }
+
+/* ===== Điện thoại: chỉnh thêm ===== */
+@media (max-width: 767px) {
+  /* Tiêu đề thẻ có điều khiển bên phải: xuống hàng */
+  .card-head-wrap > .ant-card-head {
+    padding-top: 12px !important;
+    padding-bottom: 12px !important;
+  }
+
+  .card-head-wrap > .ant-card-head > .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .card-head-wrap > .ant-card-head .ant-card-head-title {
+    flex: 1 1 100%;
+    white-space: normal;
+    overflow: visible;
+  }
+
+  .card-head-wrap > .ant-card-head .ant-card-extra {
+    flex: 1 1 100%;
+    max-width: none;
+    margin-inline-start: 0;
+  }
+
+  .card-head-wrap > .ant-card-head .ant-card-extra .ant-segmented {
+    width: 100%;
+  }
+
+  .card-head-wrap > .ant-card-head .ant-card-extra .ant-segmented-group {
+    width: 100%;
+  }
+
+  .card-head-wrap > .ant-card-head .ant-card-extra .ant-segmented-item {
+    flex: 1;
+  }
+
+  /* Bảng dạng thẻ: nhãn rộng hơn, không bẻ dòng vô lý */
+  .table-stack .ant-table-tbody > tr.ant-table-row > td[data-label]::before {
+    max-width: 58%;
+  }
+
+  /* Ngăn kéo (Drawer): nút thao tác xuống hàng dưới tiêu đề */
+  .ant-drawer .ant-drawer-header {
+    flex-wrap: wrap !important;
+    row-gap: 12px;
+    padding: 14px 16px !important;
+  }
+
+  .ant-drawer .ant-drawer-header-title {
+    flex: 1 1 100% !important;
+    min-width: 0;
+  }
+
+  .ant-drawer-header-title .ant-drawer-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ant-drawer .ant-drawer-extra {
+    flex: 1 1 100% !important;
+    order: 3;
+  }
+
+  .ant-drawer-extra > .ant-space {
+    display: flex;
+    width: 100%;
+    gap: 8px !important;
+  }
+
+  .ant-drawer-extra > .ant-space > .ant-space-item {
+    flex: 1 1 auto;
+  }
+
+  .ant-drawer-extra > .ant-space > .ant-space-item > .ant-btn,
+  .ant-drawer-extra > .ant-space > .ant-space-item > span > .ant-btn {
+    width: 100%;
+  }
+
+  .ant-drawer-body {
+    padding: 16px !important;
+  }
+
+  .ant-drawer .ant-descriptions-bordered .ant-descriptions-item-label {
+    width: 42%;
+  }
+
+  /* Bảng trong ngăn kéo: thẻ sát lề */
+  .ant-drawer .table-stack .ant-table-tbody > tr.ant-table-row {
+    padding: 8px 12px;
+  }
+
+  /* Danh sách trong thẻ: đệm gọn */
+  .list-item-hover {
+    padding-inline: 10px !important;
+  }
+}
+
+/* Tài khoản: 3 thẻ số liệu gọn trên điện thoại */
+@media (max-width: 575px) {
+  .stat-row-compact .stat-card .ant-card-body {
+    padding: 14px 12px !important;
+  }
+
+  .stat-row-compact .stat-card .stat-head {
+    gap: 8px !important;
+  }
+
+  .stat-row-compact .stat-card .stat-icon {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+    border-radius: 10px;
+  }
+
+  .stat-row-compact .stat-card .stat-label {
+    font-size: 12.5px !important;
+    line-height: 1.25 !important;
+    min-height: 2.5em;
+    display: flex;
+    align-items: flex-start;
+  }
+
+  .stat-row-compact .stat-card .stat-value {
+    font-size: 24px;
+    margin-top: 8px;
+  }
+
+  .stat-row-compact .stat-card .stat-head {
+    width: 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  .stats-card .ant-card-head .ant-input-affix-wrapper,
+  .stats-card .ant-card-extra .ant-input-affix-wrapper {
+    width: 100% !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .stats-search {
+    width: 100% !important;
+  }
+}

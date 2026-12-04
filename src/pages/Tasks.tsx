@@ -600,13 +600,13 @@ function TaskDetail({
           </Descriptions>
 
           <Typography.Title level={5}>Người thực hiện ({t.assignments.length})</Typography.Title>
-          <Table
+          <Table<ITask["assignments"][number]> className="table-stack"
             size="small"
             rowKey={(a) => refId(a.userId)}
             pagination={false}
             dataSource={t.assignments}
             style={{ marginBottom: 24 }}
-            columns={[
+            columns={stackColumns([
               {
                 title: "Cán bộ",
                 render: (_, a) => {
@@ -622,7 +622,7 @@ function TaskDetail({
               { title: "Tiến độ", width: 110, render: (_, a) => <MetaTag meta={ASSIGNMENT_STATUS[a.status]} /> },
               { title: "Nhận lúc", width: 140, render: (_, a) => fmtDateTime(a.acceptedAt) },
               { title: "Xong lúc", width: 140, render: (_, a) => fmtDateTime(a.completedAt) },
-            ]}
+            ])}
           />
 
           <Typography.Title level={5}>Tệp đính kèm</Typography.Title>

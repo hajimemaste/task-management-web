@@ -159,7 +159,7 @@ export default function Users() {
         extra={<Button icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>Xuất Excel</Button>}
       />
 
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+      <Row gutter={[12, 12]} className="stat-row-compact" style={{ marginBottom: 16 }}>
         {(["pending", "approved", "disabled"] as AccountStatus[]).map((s) => (
           <Col xs={8} key={s}>
             <StatCard
@@ -192,6 +192,7 @@ export default function Users() {
             allowClear
             prefix={<SearchOutlined />}
             placeholder="Tìm tên, email, SĐT, cấp bậc…"
+            className="stats-search"
             style={{ width: 280 }}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
@@ -212,13 +213,13 @@ export default function Users() {
               render: (_, u) => (
                 <Flex align="center" gap={12}>
                   <UserAvatar name={u.name} avatar={u.avatar} size={38} />
-                  <div style={{ minWidth: 0 }}>
-                    <Flex gap={6} align="center">
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <Flex gap={6} align="center" wrap>
                       <span style={{ fontWeight: 500 }}>{u.name}</span>
                       {u.role === "admin" && <Tag color="purple" bordered={false}>Admin</Tag>}
                       {u.role === "dev" && <DevTag />}
                     </Flex>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
+                    <Text type="secondary" className="truncate" style={{ fontSize: 12, display: "block" }}>
                       {u.provider === "google" && <GoogleOutlined style={{ marginRight: 4 }} />}
                       {u.email}
                     </Text>
