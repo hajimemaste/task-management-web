@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import CaseMonthList from "@/components/CaseMonthList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   App,
@@ -39,16 +41,48 @@ import { getErrorMessage } from "@/api/http";
 import { MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard } from "@/components/common";
 import { AUTOPSY_FORM, OPTIONS, PAYMENT_STATUS, TIME_CATEGORY } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
-import { downloadBlob } from "@/utils/excel";
+import { DATE_FMT, MONEY_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
+import ExportExcelModal, { monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
 import { fmtDate, fmtMoney, toNoonISO } from "@/utils/format";
+import { useAuth } from "@/auth/AuthContext";
 import type { IAutopsyItem } from "@/types";
+
+const EXPORT_COLUMNS: ExcelColumn<IAutopsyItem>[] = [
+  { key: "executionDate", header: "Ngày", width: 13, align: "center", numFmt: DATE_FMT, value: (i) => xlDate(i.executionDate) },
+  { key: "corpse", header: "Tử thi", width: 26, value: (i) => (i.birthYear ? `${i.corpseName} (${i.birthYear})` : i.corpseName) },
+  { key: "form", header: "Hình thức", width: 14, align: "center", value: (i) => AUTOPSY_FORM[i.form]?.label ?? i.form },
+  { key: "timeCategory", header: "Thời gian", width: 18, align: "center", value: (i) => TIME_CATEGORY[i.timeCategory]?.label ?? i.timeCategory },
+  { key: "summary", header: "Nội dung", width: 40, value: (i) => i.summary },
+  { key: "officers", header: "Cán bộ", width: 26, value: (i) => (i.officers || []).map((o) => o?.name).filter(Boolean).join(", ") },
+  { key: "participants", header: "Cán bộ tham gia", width: 24, value: (i) => i.participants },
+  { key: "hasAssignment", header: "Phân công", width: 12, align: "center", value: (i) => (i.hasAssignment ? "Có" : "Không") },
+  { key: "unit", header: "Đơn vị", width: 18, align: "center", value: (i) => i.unit },
+  { key: "paymentAmount", header: "Số tiền", width: 16, numFmt: MONEY_FMT, total: "sum", value: (i) => i.paymentAmount || 0 },
+  { key: "paymentStatus", header: "Thanh toán", width: 16, align: "center", value: (i) => PAYMENT_STATUS[i.paymentStatus || "UNPAID"]?.label },
+];
 
 const { Text } = Typography;
 
+/** Vào trang: danh sách thẻ HS theo tháng; có ?month=&year= thì mở chi tiết tháng đó */
 export default function Autopsy() {
+  const [params, setParams] = useSearchParams();
+  const hasMonth = !!Number(params.get("month")) && !!Number(params.get("year"));
+  if (!hasMonth) {
+    return <CaseMonthList kind="autopsy" onOpen={(month, year) => setParams({ month: String(month), year: String(year) })} />;
+  }
+  return <AutopsyMonth />;
+}
+
+function AutopsyMonth() {
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
-  const [month, setMonth] = useState(dayjs());
+  const [params, setParams] = useSearchParams();
+  const { isAdmin } = useAuth();
+  // Tháng đang xem lấy từ đường dẫn (?month=&year=) → nút Back trình duyệt, link thông báo đều đúng
+  const pm = Number(params.get("month"));
+  const py = Number(params.get("year"));
+  const month = useMemo(() => dayjs().year(py).month(pm - 1).startOf("month"), [pm, py]);
+  const setMonth = (d: Dayjs) => setParams({ month: String(d.month() + 1), year: String(d.year()) });
   const [keyword, setKeyword] = useState("");
   const [debounced, setDebounced] = useState("");
   const [form, setForm] = useState<string[]>([]);
@@ -157,17 +191,21 @@ export default function Autopsy() {
     }
   };
 
-  const exportExcel = async () => {
-    if (!monthCase) return;
-    setExporting(true);
-    try {
-      const blob = await autopsyApi.exportExcel(monthCase._id);
-      downloadBlob(blob, `kham-nghiem-${String(m).padStart(2, "0")}-${y}.xlsx`);
-    } catch (e) {
-      message.error(getErrorMessage(e, "Xuất Excel thất bại"));
-    } finally {
-      setExporting(false);
-    }
+  const loadExport = async (v: ExportValues) => {
+    const list = await Promise.all(
+      monthsInRange(v.range as [Dayjs, Dayjs]).map(({ m, y }) =>
+        autopsyApi.filter({
+          month: m,
+          year: y,
+          keyword: (v.keyword as string)?.trim() || undefined,
+          form: v.form as string[],
+          timeCategory: v.timeCategory as string[],
+          paymentStatus: v.paymentStatus as string[],
+          officerIds: v.officerIds as string[],
+        }),
+      ),
+    );
+    return list.flat().sort((a, b) => dayjs(a.executionDate).valueOf() - dayjs(b.executionDate).valueOf());
   };
 
   const unpaidSelected = rows.filter((r) => selectedKeys.includes(r._id) && r.paymentStatus !== "PAID");
@@ -190,14 +228,17 @@ export default function Autopsy() {
   return (
     <>
       <PageHeader
-        title="Khám nghiệm tử thi"
-        subtitle={monthCase ? `Mã hồ sơ: ${monthCase.caseCode}` : `Tháng ${m}/${y} chưa có biên bản`}
+        title={monthCase?.caseCode || `HS-${String(m).padStart(2, "0")}-${y}`}
+        subtitle={`Pháp y · Tháng ${m}/${y}`}
+        onBack={() => setParams({})}
         extra={
           <>
             <MonthSwitcher value={month} onChange={setMonth} />
-            <Button icon={<DownloadOutlined />} onClick={exportExcel} loading={exporting} disabled={!monthCase}>
-              Xuất Excel
-            </Button>
+            {isAdmin && (
+              <Button icon={<DownloadOutlined />} onClick={() => setExporting(true)}>
+                Xuất Excel
+              </Button>
+            )}
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>
               Thêm biên bản
             </Button>
@@ -207,7 +248,7 @@ export default function Autopsy() {
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}>
-          <StatCard label="Số vụ trong tháng" value={pay.count} icon={<AuditOutlined />} color="#4F46E5" />
+          <StatCard label="Số vụ trong tháng" value={pay.count} icon={<AuditOutlined />} color="#1F5EFF" />
         </Col>
         <Col xs={12} lg={6}>
           <StatCard label="Tổng tiền" value={<span style={{ fontSize: 20 }}>{fmtMoney(pay.total)}</span>} icon={<WalletOutlined />} color="#0EA5E9" />
@@ -304,7 +345,7 @@ export default function Autopsy() {
                     onRow={(i) => ({ onDoubleClick: () => setEditing(i) })}
                     locale={{ emptyText: <Empty description={hasFilter ? "Không có biên bản phù hợp" : "Tháng này chưa có biên bản"} /> }}
                     columns={[
-                      { title: "Ngày", dataIndex: "executionDate", width: 105, render: fmtDate },
+                      { title: "Ngày", dataIndex: "executionDate", width: 112, className: "nowrap", render: fmtDate },
                       {
                         title: "Tử thi",
                         width: 200,
@@ -397,6 +438,42 @@ export default function Autopsy() {
         defaultDate={month.isSame(dayjs(), "month") ? dayjs() : month.startOf("month")}
         onClose={() => setEditing(null)}
         onSaved={invalidate}
+      />
+
+      <ExportExcelModal<IAutopsyItem>
+        open={exporting}
+        onClose={() => setExporting(false)}
+        name="Pháp y"
+        defaultTitle="Báo cáo công tác pháp y"
+        fields={[
+          { name: "range", label: "Kỳ báo cáo (theo tháng)", type: "monthRange" },
+          { name: "form", label: "Hình thức", type: "multi", options: OPTIONS.autopsyForm },
+          { name: "timeCategory", label: "Thời gian", type: "multi", options: OPTIONS.timeCategory },
+          { name: "paymentStatus", label: "Thanh toán", type: "multi", options: OPTIONS.paymentStatus },
+          { name: "officerIds", label: "Cán bộ", type: "multi", options: userOptions },
+          { name: "keyword", label: "Từ khoá", type: "text", placeholder: "Tên tử thi, nội dung, đơn vị…" },
+        ]}
+        initialValues={{
+          range: [month, month],
+          form,
+          timeCategory,
+          paymentStatus,
+          officerIds,
+          keyword: debounced || undefined,
+        }}
+        columns={EXPORT_COLUMNS}
+        load={loadExport}
+        summary={(rows) => {
+          const paid = rows.filter((i) => i.paymentStatus === "PAID");
+          const sum = (list: IAutopsyItem[]) => list.reduce((s, i) => s + (i.paymentAmount || 0), 0);
+          return [
+            { label: "Số vụ", value: rows.length },
+            { label: "Khám trong", value: rows.filter((i) => i.form === "INTERNAL").length },
+            { label: "Tổng tiền (₫)", value: sum(rows) },
+            { label: "Đã thanh toán (₫)", value: sum(paid) },
+            { label: "Chưa thanh toán (₫)", value: sum(rows) - sum(paid) },
+          ];
+        }}
       />
     </>
   );

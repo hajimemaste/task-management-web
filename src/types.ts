@@ -7,7 +7,7 @@ export interface IFirebaseUpload {
 
 // ================= USER =================
 export type AccountStatus = "pending" | "approved" | "rejected" | "disabled";
-export type UserRole = "user" | "admin";
+export type UserRole = "user" | "admin" | "dev";
 
 export interface IUser {
   _id: string;
@@ -114,6 +114,8 @@ export interface IMonthlyCase {
   caseMonth: number;
   caseYear: number;
   caseCode: string;
+  /** API danh sách trả kèm các dòng trong tháng (dùng để đếm trên thẻ HS) */
+  mainContent?: unknown[];
 }
 
 // ================= AUTOPSY =================

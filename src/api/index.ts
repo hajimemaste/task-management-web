@@ -25,6 +25,23 @@ export const authApi = {
       email,
       password,
     }),
+  loginWithGoogle: (firebaseToken: string) =>
+    http.post<Wrapped<{ accessToken: string; refreshToken: string; pending?: boolean }>>("/api/auth/login-google", {
+      firebaseToken,
+    }),
+  register: (email: string, password: string, name: string) =>
+    http.post<{ message?: string }>("/api/auth/register", { email, password, name }),
+  verifyOtp: (email: string, otp: string) =>
+    http.post<{ message?: string }>("/api/auth/verify-otp", { email, otp }),
+  resendOtp: (email: string) => http.post<{ message?: string }>("/api/auth/resend-otp", { email }),
+  forgotPassword: (email: string) =>
+    http.post<{ message?: string }>("/api/auth/forgot-password", { email }),
+  resendResetOtp: (email: string) =>
+    http.post<{ message?: string }>("/api/auth/resend-reset-password-otp", { email }),
+  checkResetOtp: (email: string, otp: string) =>
+    http.post<{ message?: string }>("/api/auth/check-reset-password-otp", { email, otp }),
+  resetPassword: (email: string, otp: string, newPassword: string) =>
+    http.post<{ message?: string }>("/api/auth/reset-password", { email, otp, newPassword }),
   changePassword: (oldPassword: string, newPassword: string) =>
     http.post<{ message: string }>("/api/auth/change-password", { oldPassword, newPassword }),
 };
@@ -40,6 +57,9 @@ export const userApi = {
     http
       .get<Wrapped<IStatisticsSummary>>(`/api/user/users/${id}/completed-tasks`)
       .then((r) => r.data),
+  /** Thành tích của chính mình */
+  myCompletedStats: () =>
+    http.get<Wrapped<IStatisticsSummary>>("/api/user/my-completed").then((r) => r.data),
 
   /** Backend ẩn tài khoản bị khoá khi không truyền status → gọi 2 lần để lấy đủ */
   allAccounts: async () => {
@@ -80,6 +100,13 @@ export const statsApi = {
 
 // ================= TASKS =================
 export const taskApi = {
+  /** Nhiệm vụ được giao cho mình (theo tháng của hạn hoàn thành) */
+  mine: (month: number, year: number) =>
+    http.get<Wrapped<ITask[]>>("/api/tasks/me", { params: { month, year } }).then((r) => r.data),
+  accept: (id: string) => http.patch(`/api/tasks/${id}/accept`),
+  /** Báo cáo hoàn thành → chờ admin duyệt */
+  complete: (id: string) => http.patch(`/api/tasks/${id}/complete`),
+  /** Chỉ admin */
   all: (month: number, year: number) =>
     http.get<Wrapped<ITask[]>>("/api/tasks", { params: { month, year } }).then((r) => r.data),
   filter: (params: {

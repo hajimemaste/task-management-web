@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import CaseMonthList from "@/components/CaseMonthList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   App,
@@ -38,12 +40,29 @@ import {
 import dayjs, { type Dayjs } from "dayjs";
 import { professionalApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard } from "@/components/common";
+import { ExpandableText, MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard } from "@/components/common";
 import { CASE_PROGRESS, CASE_TYPE, DONE_PROGRESS, OPTIONS } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
-import { downloadBlob } from "@/utils/excel";
+import { DATE_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
+import ExportExcelModal, { monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
 import { fmtDate, toNoonISO } from "@/utils/format";
+import { useAuth } from "@/auth/AuthContext";
 import type { IProfessionalItem } from "@/types";
+
+const EXPORT_COLUMNS: ExcelColumn<IProfessionalItem>[] = [
+  { key: "workDate", header: "Ngày làm", width: 13, align: "center", numFmt: DATE_FMT, value: (i) => xlDate(i.workDate) },
+  { key: "content", header: "Nội dung vụ việc", width: 54, value: (i) => i.content },
+  { key: "traces", header: "Dấu vết", width: 28, value: (i) => i.traces },
+  { key: "caseType", header: "Loại vụ việc", width: 16, align: "center", value: (i) => CASE_TYPE[i.caseType]?.label ?? i.caseType },
+  { key: "officers", header: "Cán bộ thực hiện", width: 26, value: (i) => (i.officers || []).map((o) => o?.name).filter(Boolean).join(", ") },
+  { key: "participants", header: "Cán bộ tham gia", width: 24, value: (i) => i.participants },
+  { key: "unit", header: "Đơn vị", width: 18, align: "center", value: (i) => i.unit },
+  { key: "progress", header: "Tiến độ", width: 24, value: (i) => CASE_PROGRESS[i.progress]?.label ?? i.progress },
+  { key: "imageCount", header: "Số ảnh", width: 10, align: "center", numFmt: "#,##0", total: "sum", value: (i) => (i.hasImages ? i.imageCount || 0 : null) },
+  { key: "deadline", header: "Hạn nộp", width: 13, align: "center", numFmt: DATE_FMT, value: (i) => xlDate(i.submissionDeadline) },
+  { key: "completedAt", header: "Ngày hoàn thành", width: 14, align: "center", numFmt: DATE_FMT, value: (i) => (DONE_PROGRESS.includes(i.progress) ? xlDate(i.completedAt) : null) },
+  { key: "note", header: "Ghi chú", width: 24, value: (i) => i.note },
+];
 
 const { Text } = Typography;
 
@@ -57,10 +76,26 @@ const deadlineInfo = (i: IProfessionalItem) => {
   return { left, done, late };
 };
 
+/** Vào trang: danh sách thẻ HS theo tháng; có ?month=&year= thì mở chi tiết tháng đó */
 export default function Professional() {
+  const [params, setParams] = useSearchParams();
+  const hasMonth = !!Number(params.get("month")) && !!Number(params.get("year"));
+  if (!hasMonth) {
+    return <CaseMonthList kind="professional" onOpen={(month, year) => setParams({ month: String(month), year: String(year) })} />;
+  }
+  return <ProfessionalMonth />;
+}
+
+function ProfessionalMonth() {
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
-  const [month, setMonth] = useState(dayjs());
+  const [params, setParams] = useSearchParams();
+  const { isAdmin } = useAuth();
+  // Tháng đang xem lấy từ đường dẫn (?month=&year=) → nút Back trình duyệt, link thông báo đều đúng
+  const pm = Number(params.get("month"));
+  const py = Number(params.get("year"));
+  const month = useMemo(() => dayjs().year(py).month(pm - 1).startOf("month"), [pm, py]);
+  const setMonth = (d: Dayjs) => setParams({ month: String(d.month() + 1), year: String(d.year()) });
   const [keyword, setKeyword] = useState("");
   const [debounced, setDebounced] = useState("");
   const [caseTypes, setCaseTypes] = useState<string[]>([]);
@@ -69,7 +104,7 @@ export default function Professional() {
   const [hasImages, setHasImages] = useState<boolean | undefined>();
   const [editing, setEditing] = useState<IProfessionalItem | null | "new">(null);
   const [deadlineFor, setDeadlineFor] = useState<IProfessionalItem | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState(false); // popup xuất Excel
   const { options: userOptions } = useActiveUsers();
 
   const m = month.month() + 1;
@@ -127,17 +162,21 @@ export default function Professional() {
       onOk: () => remove.mutateAsync(i._id).catch(() => {}),
     });
 
-  const exportExcel = async () => {
-    if (!monthCase) return;
-    setExporting(true);
-    try {
-      const blob = await professionalApi.exportExcel(monthCase._id);
-      downloadBlob(blob, `ho-so-nghiep-vu-${String(m).padStart(2, "0")}-${y}.xlsx`);
-    } catch (e) {
-      message.error(getErrorMessage(e, "Xuất Excel thất bại"));
-    } finally {
-      setExporting(false);
-    }
+  const loadExport = async (v: ExportValues) => {
+    const list = await Promise.all(
+      monthsInRange(v.range as [Dayjs, Dayjs]).map(({ m, y }) =>
+        professionalApi.filter({
+          month: m,
+          year: y,
+          keyword: (v.keyword as string)?.trim() || undefined,
+          caseTypes: v.caseTypes as string[],
+          progressList: v.progressList as string[],
+          officerIds: v.officerIds as string[],
+          hasImages: v.hasImages === undefined ? undefined : v.hasImages === "yes",
+        }),
+      ),
+    );
+    return list.flat().sort((a, b) => dayjs(a.workDate).valueOf() - dayjs(b.workDate).valueOf());
   };
 
   const hasFilter = !!(debounced || caseTypes.length || progressList.length || officerIds.length || hasImages !== undefined);
@@ -145,14 +184,17 @@ export default function Professional() {
   return (
     <>
       <PageHeader
-        title="Hồ sơ nghiệp vụ"
-        subtitle={monthCase ? `Mã hồ sơ: ${monthCase.caseCode}` : `Tháng ${m}/${y} chưa có hồ sơ`}
+        title={monthCase?.caseCode || `HS-${String(m).padStart(2, "0")}-${y}`}
+        subtitle={`Chuyên môn · Tháng ${m}/${y}`}
+        onBack={() => setParams({})}
         extra={
           <>
             <MonthSwitcher value={month} onChange={setMonth} />
-            <Button icon={<DownloadOutlined />} onClick={exportExcel} loading={exporting} disabled={!monthCase}>
-              Xuất Excel
-            </Button>
+            {isAdmin && (
+              <Button icon={<DownloadOutlined />} onClick={() => setExporting(true)}>
+                Xuất Excel
+              </Button>
+            )}
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>
               Thêm hồ sơ
             </Button>
@@ -162,7 +204,7 @@ export default function Professional() {
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}>
-          <StatCard label="Tổng hồ sơ" value={summary.total} icon={<FileSearchOutlined />} color="#4F46E5" />
+          <StatCard label="Tổng hồ sơ" value={summary.total} icon={<FileSearchOutlined />} color="#1F5EFF" />
         </Col>
         <Col xs={12} lg={6}>
           <StatCard label="Đã hoàn thành" value={summary.done} icon={<CheckCircleOutlined />} color="#10B981" />
@@ -229,37 +271,39 @@ export default function Professional() {
           rowKey="_id"
           loading={items.isLoading}
           dataSource={rows}
-          scroll={{ x: 1300 }}
+          scroll={{ x: 1560 }}
           pagination={{ pageSize: 15, showTotal: (t) => `${t} hồ sơ`, hideOnSinglePage: true }}
           rowClassName={(i) => (deadlineInfo(i)?.late && !deadlineInfo(i)?.done ? "row-overdue" : "")}
           locale={{ emptyText: <Empty description={hasFilter ? "Không có hồ sơ phù hợp" : "Tháng này chưa có hồ sơ"} /> }}
           onRow={(i) => ({ onDoubleClick: () => setEditing(i) })}
           columns={[
-            { title: "Ngày", dataIndex: "workDate", width: 105, fixed: "left", render: fmtDate },
+            { title: "Ngày", dataIndex: "workDate", width: 112, fixed: "left", className: "nowrap", render: fmtDate },
             {
               title: "Nội dung",
               dataIndex: "content",
-              width: 280,
+              width: 320,
               render: (v: string, i) => (
                 <div>
-                  <div style={{ fontWeight: 500 }}>{v}</div>
+                  <ExpandableText text={v} lines={2} className="cell-content" />
                   {i.note && <Text type="secondary" style={{ fontSize: 12 }}>Ghi chú: {i.note}</Text>}
                 </div>
               ),
             },
-            { title: "Dấu vết", dataIndex: "traces", width: 180, ellipsis: true, render: (v) => v || "—" },
-            { title: "Loại vụ", dataIndex: "caseType", width: 140, render: (v) => <MetaTag meta={CASE_TYPE[v as keyof typeof CASE_TYPE]} /> },
-            { title: "Cán bộ", dataIndex: "officers", width: 200, render: (o) => <OfficerTags officers={o} /> },
-            { title: "Đơn vị", dataIndex: "unit", width: 130, ellipsis: true, render: (v) => v || "—" },
+            { title: "Dấu vết", dataIndex: "traces", width: 200, ellipsis: true, render: (v) => v || "—" },
+            { title: "Loại vụ", dataIndex: "caseType", width: 130, render: (v) => <MetaTag meta={CASE_TYPE[v as keyof typeof CASE_TYPE]} /> },
+            { title: "Cán bộ", dataIndex: "officers", width: 190, render: (o) => <OfficerTags officers={o} /> },
+            { title: "Đơn vị", dataIndex: "unit", width: 160, ellipsis: true, render: (v) => v || "—" },
             {
               title: "Tiến độ",
               dataIndex: "progress",
-              width: 200,
+              width: 190,
+              className: "wrap-tags",
               render: (v) => <MetaTag meta={CASE_PROGRESS[v as keyof typeof CASE_PROGRESS]} />,
             },
             {
               title: "Hạn nộp",
-              width: 140,
+              width: 120,
+              className: "nowrap",
               render: (_, i) => {
                 const info = deadlineInfo(i);
                 if (!info) return <Text type="secondary">—</Text>;
@@ -279,7 +323,8 @@ export default function Professional() {
             },
             {
               title: "Ảnh",
-              width: 70,
+              width: 84,
+              className: "nowrap",
               align: "center",
               render: (_, i) => (i.hasImages ? <Tag icon={<PictureOutlined />} bordered={false}>{i.imageCount || ""}</Tag> : "—"),
             },
@@ -293,7 +338,8 @@ export default function Professional() {
                   menu={{
                     items: [
                       { key: "edit", icon: <EditOutlined />, label: "Sửa" },
-                      { key: "deadline", icon: <CalendarOutlined />, label: "Đặt hạn nộp" },
+                      // Đặt hạn nộp chỉ dành cho admin (giống app, backend requireAdmin)
+                      ...(isAdmin ? [{ key: "deadline", icon: <CalendarOutlined />, label: "Đặt hạn nộp" }] : []),
                       { type: "divider" },
                       { key: "delete", icon: <DeleteOutlined />, label: "Xoá", danger: true },
                     ],
@@ -325,6 +371,50 @@ export default function Professional() {
         months={months.data || []}
         onClose={() => setDeadlineFor(null)}
         onSaved={invalidate}
+      />
+
+      <ExportExcelModal<IProfessionalItem>
+        open={exporting}
+        onClose={() => setExporting(false)}
+        name="Chuyên môn"
+        defaultTitle="Báo cáo công tác chuyên môn"
+        fields={[
+          { name: "range", label: "Kỳ báo cáo (theo tháng)", type: "monthRange" },
+          { name: "caseTypes", label: "Loại vụ việc", type: "multi", options: OPTIONS.caseType },
+          { name: "progressList", label: "Tiến độ", type: "multi", options: OPTIONS.caseProgress },
+          { name: "officerIds", label: "Cán bộ thực hiện", type: "multi", options: userOptions },
+          {
+            name: "hasImages",
+            label: "Hình ảnh",
+            type: "single",
+            options: [
+              { value: "yes", label: "Có ảnh" },
+              { value: "no", label: "Không có ảnh" },
+            ],
+          },
+          { name: "keyword", label: "Từ khoá", type: "text", placeholder: "Nội dung, dấu vết, đơn vị…" },
+        ]}
+        initialValues={{
+          range: [month, month],
+          caseTypes,
+          progressList,
+          officerIds,
+          hasImages: hasImages === undefined ? undefined : hasImages ? "yes" : "no",
+          keyword: debounced || undefined,
+        }}
+        columns={EXPORT_COLUMNS}
+        hiddenColumns={["completedAt", "note"]}
+        load={loadExport}
+        summary={(rows) => {
+          const done = rows.filter((i) => DONE_PROGRESS.includes(i.progress)).length;
+          return [
+            { label: "Tổng hồ sơ", value: rows.length },
+            { label: "Đã hoàn thành", value: done },
+            { label: "Đang chờ", value: rows.length - done },
+            { label: "Trễ hạn nộp", value: rows.filter((i) => deadlineInfo(i)?.late).length },
+            { label: "Tổng số ảnh", value: rows.reduce((s, i) => s + (i.hasImages ? i.imageCount || 0 : 0), 0) },
+          ];
+        }}
       />
     </>
   );
@@ -390,7 +480,7 @@ function ProfessionalForm({
   return (
     <Modal
       open={!!item}
-      title={isEdit ? "Sửa hồ sơ nghiệp vụ" : "Thêm hồ sơ nghiệp vụ"}
+      title={isEdit ? "Sửa hồ sơ chuyên môn" : "Thêm hồ sơ chuyên môn"}
       onCancel={onClose}
       onOk={submit}
       okText="Lưu"
@@ -435,14 +525,23 @@ function ProfessionalForm({
               <Select options={OPTIONS.caseProgress} />
             </Form.Item>
           </Col>
-          <Col xs={12} sm={6}>
-            <Form.Item name="hasImages" label="Có hình ảnh" valuePropName="checked">
-              <Switch />
-            </Form.Item>
-          </Col>
-          <Col xs={12} sm={6}>
-            <Form.Item name="imageCount" label="Số ảnh">
-              <InputNumber min={0} style={{ width: "100%" }} disabled={!hasImages} />
+          <Col xs={24} sm={12}>
+            {/* Gộp "có ảnh" + "số ảnh" vào một ô để nhãn không chen chúc */}
+            <Form.Item label="Hình ảnh">
+              <Flex align="center" gap={12}>
+                <Form.Item name="hasImages" valuePropName="checked" noStyle>
+                  <Switch checkedChildren="Có" unCheckedChildren="Không" />
+                </Form.Item>
+                <Form.Item name="imageCount" noStyle>
+                  <InputNumber
+                    min={0}
+                    style={{ flex: 1 }}
+                    disabled={!hasImages}
+                    placeholder="Số ảnh"
+                    addonAfter="ảnh"
+                  />
+                </Form.Item>
+              </Flex>
             </Form.Item>
           </Col>
         </Row>

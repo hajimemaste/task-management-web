@@ -9,6 +9,7 @@ import { getErrorMessage } from "@/api/http";
 import { OPTIONS } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
 import { refId, toNoonISO } from "@/utils/format";
+import { useAuth } from "@/auth/AuthContext";
 import type { ITask, TaskCategory } from "@/types";
 
 const MAX_SIZE = 20 * 1024 * 1024; // giới hạn của backend (multer)
@@ -33,6 +34,8 @@ export default function TaskForm({
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const isEdit = !!task;
+  const { isAdmin } = useAuth();
+  const createLabel = isAdmin ? "Giao nhiệm vụ" : "Tạo nhiệm vụ";
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +82,7 @@ export default function TaskForm({
       if (isEdit) await taskApi.update(task!._id, payload);
       else await taskApi.create(payload);
 
-      message.success(isEdit ? "Đã cập nhật nhiệm vụ" : "Đã giao nhiệm vụ");
+      message.success(isEdit ? "Đã cập nhật nhiệm vụ" : isAdmin ? "Đã giao nhiệm vụ" : "Đã tạo nhiệm vụ");
       qc.invalidateQueries({ queryKey: ["tasks"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["dropbox"] });
@@ -95,10 +98,10 @@ export default function TaskForm({
   return (
     <Modal
       open={open}
-      title={isEdit ? "Sửa nhiệm vụ" : "Giao nhiệm vụ mới"}
+      title={isEdit ? "Sửa nhiệm vụ" : `${createLabel} mới`}
       onCancel={() => !saving && onClose()}
       onOk={submit}
-      okText={isEdit ? "Lưu thay đổi" : "Giao nhiệm vụ"}
+      okText={isEdit ? "Lưu thay đổi" : createLabel}
       cancelText="Huỷ"
       confirmLoading={saving}
       width={640}

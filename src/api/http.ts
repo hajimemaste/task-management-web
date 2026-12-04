@@ -1,10 +1,17 @@
 import axios, { AxiosError, type AxiosRequestConfig } from "axios";
 import { tokenStorage } from "@/auth/tokenStorage";
 
-export const API_URL = (
+/** Backend thật mà web đang dùng (hiển thị trong Cài đặt) */
+export const API_TARGET = (
   import.meta.env.VITE_API_URL ||
   "https://task-management-be-production.up.railway.app"
 ).replace(/\/$/, "");
+
+/**
+ * Khi chạy `npm run dev`, gọi API qua proxy của Vite (cùng origin, xem vite.config.ts)
+ * để không bị CORS chặn; bản build gọi thẳng backend.
+ */
+export const API_URL = import.meta.env.DEV ? "" : API_TARGET;
 
 const instance = axios.create({
   baseURL: API_URL,

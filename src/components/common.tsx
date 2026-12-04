@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar, Button, Card, DatePicker, Flex, Space, Tag, Tooltip, Typography } from "antd";
-import { LeftOutlined, RightOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, ArrowRightOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { initials } from "@/utils/format";
 import type { IFirebaseUpload, IUserRef } from "@/types";
@@ -11,20 +11,74 @@ export const PageHeader = ({
   title,
   subtitle,
   extra,
+  onBack,
 }: {
   title: string;
   subtitle?: ReactNode;
   extra?: ReactNode;
+  /** Hiện nút ← bên trái tiêu đề */
+  onBack?: () => void;
 }) => (
   <Flex className="page-header" justify="space-between" align="flex-end" wrap gap={12}>
-    <div>
-      <Title level={3} style={{ margin: 0 }}>
-        {title}
-      </Title>
-      {subtitle && <Text type="secondary">{subtitle}</Text>}
-    </div>
+    <Flex align="center" gap={14} style={{ minWidth: 0 }}>
+      {onBack && (
+        <button type="button" className="icon-btn back-btn" aria-label="Quay lại" onClick={onBack}>
+          <ArrowLeftOutlined />
+        </button>
+      )}
+      <div style={{ minWidth: 0 }}>
+        <Title level={2} className="page-title">
+          {title}
+        </Title>
+        {subtitle && <Text type="secondary">{subtitle}</Text>}
+      </div>
+    </Flex>
     {extra && <Space wrap>{extra}</Space>}
   </Flex>
+);
+
+/** Số chạy từ 0 → giá trị khi xuất hiện / thay đổi (tắt nếu người dùng giảm chuyển động) */
+export const CountUp = ({ value, duration = 900 }: { value: number; duration?: number }) => {
+  const [shown, setShown] = useState(value);
+  const from = useRef(0);
+
+  useEffect(() => {
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || !Number.isFinite(value)) {
+      setShown(value);
+      from.current = value;
+      return;
+    }
+    const start = performance.now();
+    const begin = from.current;
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setShown(Math.round(begin + (value - begin) * eased));
+      if (p < 1) raf = requestAnimationFrame(tick);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, duration]);
+
+  return <>{shown.toLocaleString("vi-VN")}</>;
+};
+
+/** Nút vuông có mũi tên ↗ ở góc thẻ */
+export const ArrowButton = ({ onClick, light }: { onClick?: () => void; light?: boolean }) => (
+  <button
+    type="button"
+    className={`arrow-btn${light ? " light" : ""}`}
+    aria-label="Mở"
+    onClick={(e) => {
+      e.stopPropagation();
+      onClick?.();
+    }}
+  >
+    <ArrowRightOutlined />
+  </button>
 );
 
 export const StatCard = ({
@@ -45,28 +99,23 @@ export const StatCard = ({
   <Card
     className={`stat-card${onClick ? " clickable" : ""}`}
     onClick={onClick}
-    styles={{ body: { padding: 18 } }}
+    styles={{ body: { padding: 20 } }}
   >
-    <Flex align="center" gap={14}>
-      <div className="stat-icon" style={{ color, background: `${color}1A` }}>
-        {icon}
-      </div>
-      <div style={{ minWidth: 0 }}>
-        <Text type="secondary" style={{ fontSize: 13 }}>
-          {label}
-        </Text>
-        <div className="stat-value">{value}</div>
-        {hint && (
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {hint}
-          </Text>
-        )}
-      </div>
+    <Flex align="center" justify="space-between" gap={10}>
+      <Flex align="center" gap={12} className="stat-head" style={{ minWidth: 0 }}>
+        <div className="stat-icon" style={{ color, background: `${color}1A` }}>
+          {icon}
+        </div>
+        <span className="stat-label truncate">{label}</span>
+      </Flex>
+      {onClick && <ArrowButton onClick={onClick} />}
     </Flex>
+    <div className="stat-value">{typeof value === "number" ? <CountUp value={value} /> : value}</div>
+    {hint && <div className="stat-hint">{hint}</div>}
   </Card>
 );
 
-const PALETTE = ["#4F46E5", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6"];
+const PALETTE = ["#1F5EFF", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6"];
 const colorOf = (s: string) => PALETTE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
 
 export const UserAvatar = ({
@@ -126,9 +175,93 @@ export const MonthSwitcher = ({ value, onChange }: { value: Dayjs; onChange: (d:
 
 export const MetaTag = ({ meta }: { meta?: { label: string; color: string } }) =>
   meta ? (
-    <Tag color={meta.color} bordered={false}>
+    <Tag color={meta.color} bordered={false} className="meta-tag">
       {meta.label}
     </Tag>
   ) : (
     <Text type="secondary">—</Text>
   );
+
+export interface ChipOption<V extends string> {
+  value: V;
+  label: string;
+  count?: number;
+  /** Màu nhận diện (hex) — mặc định màu chủ đạo */
+  color?: string;
+}
+
+/** Dãy chip lọc (trạng thái…): chấm màu + nhãn + số đếm, chip đang chọn tô theo màu của nó */
+export const FilterChips = <V extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: V;
+  onChange: (v: V) => void;
+  options: ChipOption<V>[];
+}) => (
+  <div className="filter-chips" role="radiogroup">
+    {options.map((o) => {
+      const active = o.value === value;
+      return (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={active}
+          className={`filter-chip${active ? " is-active" : ""}`}
+          style={{ ["--chip" as string]: o.color || "#1F5EFF" }}
+          onClick={() => onChange(o.value)}
+        >
+          <span className="filter-chip-dot" />
+          <span className="filter-chip-label">{o.label}</span>
+          {o.count !== undefined && <span className="filter-chip-count">{o.count}</span>}
+        </button>
+      );
+    })}
+  </div>
+);
+
+/** Đoạn văn tối đa `lines` dòng, dài hơn thì hiện "Xem thêm" để mở đầy đủ */
+export const ExpandableText = ({ text, lines = 2, className }: { text?: string; lines?: number; className?: string }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflow, setOverflow] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => {
+      if (!expanded) setOverflow(el.scrollHeight - el.clientHeight > 1);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, expanded, lines]);
+
+  if (!text) return <Text type="secondary">—</Text>;
+  return (
+    <div className={className}>
+      <div
+        ref={ref}
+        className={`expand-text${expanded ? " is-open" : ""}`}
+        style={expanded ? undefined : { WebkitLineClamp: lines }}
+      >
+        {text}
+      </div>
+      {(overflow || expanded) && (
+        <button
+          type="button"
+          className="expand-toggle"
+          onClick={(e) => {
+            e.stopPropagation();
+            setExpanded((v) => !v);
+          }}
+        >
+          {expanded ? "Thu gọn" : "Xem thêm"}
+        </button>
+      )}
+    </div>
+  );
+};

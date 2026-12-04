@@ -21,7 +21,9 @@ export const useRealtime = (userId?: string) => {
       .then((r) => setUnread(r.count || 0))
       .catch(() => {});
 
-    const socket = io(API_URL, { auth: { userId }, transports: ["websocket"] });
+    const opts = { auth: { userId }, transports: ["websocket"] };
+    // API_URL rỗng khi chạy dev → kết nối qua proxy của Vite (cùng origin)
+    const socket = API_URL ? io(API_URL, opts) : io(opts);
 
     socket.on("notification:new", (payload: { title?: string; body?: string }) => {
       setUnread((n) => n + 1);

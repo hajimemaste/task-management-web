@@ -13,16 +13,17 @@ import {
   Flex,
   Input,
   Row,
-  Segmented,
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import {
   CheckOutlined,
   CloseOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   GoogleOutlined,
   LockOutlined,
   MailOutlined,
@@ -33,15 +34,25 @@ import {
 import dayjs from "dayjs";
 import { taskApi, userApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { MetaTag, PageHeader, StatCard, UserAvatar } from "@/components/common";
-import { ACCOUNT_STATUS, GENDER, TASK_STATUS } from "@/constants";
+import { FilterChips, MetaTag, PageHeader, StatCard, UserAvatar } from "@/components/common";
+import { ACCOUNT_STATUS, GENDER, OPTIONS, TASK_STATUS } from "@/constants";
 import { fmtDate, fmtDateTime, matches } from "@/utils/format";
-import { exportToExcel } from "@/utils/excel";
+import { DATE_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
+import ExportExcelModal, { type ExportValues } from "@/components/ExportExcelModal";
 import type { AccountStatus, IUser } from "@/types";
 import { useAuth } from "@/auth/AuthContext";
 
 const { Text } = Typography;
+
+const DevTag = () => (
+  <Tooltip title="Tài khoản dev/test: dữ liệu tách riêng, không tính thống kê, không quản lý được">
+    <Tag color="gold" bordered={false}>
+      Dev / Test
+    </Tag>
+  </Tooltip>
+);
 type Tab = "all" | AccountStatus;
+const STATUS_HEX: Record<AccountStatus, string> = { pending: "#F59E0B", approved: "#10B981", rejected: "#EF4444", disabled: "#6B7280" };
 
 export default function Users() {
   const { message, modal } = App.useApp();
@@ -107,7 +118,8 @@ export default function Users() {
   };
 
   const actionsFor = (u: IUser) => {
-    if (u._id === me?._id || u.role === "admin") return [];
+    // Tài khoản dev/test chỉ để xem: backend cũng chặn mọi thao tác quản lý
+    if (u._id === me?._id || u.role === "admin" || u.role === "dev" || me?.role === "dev") return [];
     const list: { key: "approve" | "reject" | "disable" | "enable"; label: string; icon: React.ReactNode; danger?: boolean }[] = [];
     if (u.status === "pending") {
       list.push({ key: "approve", label: "Duyệt", icon: <CheckOutlined /> });
@@ -119,30 +131,32 @@ export default function Users() {
     return list;
   };
 
-  const exportExcel = () =>
-    exportToExcel(
-      `tai-khoan-${dayjs().format("YYYYMMDD")}.xlsx`,
-      "Tài khoản",
-      "DANH SÁCH TÀI KHOẢN",
-      [
-        { header: "STT", width: 6, value: (_, i) => i + 1 },
-        { header: "Họ tên", width: 26, value: (u) => u.name },
-        { header: "Email", width: 30, value: (u) => u.email },
-        { header: "Số điện thoại", width: 16, value: (u) => u.phoneNumber },
-        { header: "Cấp bậc", width: 16, value: (u) => u.rank },
-        { header: "Chức vụ", width: 20, value: (u) => u.position },
-        { header: "Trạng thái", width: 16, value: (u) => ACCOUNT_STATUS[u.status]?.label },
-        { header: "Ngày đăng ký", width: 14, value: (u) => fmtDate(u.createdAt) },
-      ],
-      rows,
-    );
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportColumns: ExcelColumn<IUser>[] = [
+    { key: "name", header: "Họ tên", width: 26, value: (u) => u.name },
+    { key: "email", header: "Email", width: 30, value: (u) => u.email },
+    { key: "phone", header: "Số điện thoại", width: 16, align: "center", value: (u) => u.phoneNumber },
+    { key: "rank", header: "Cấp bậc", width: 16, value: (u) => u.rank },
+    { key: "position", header: "Chức vụ", width: 22, value: (u) => u.position },
+    { key: "status", header: "Trạng thái", width: 17, align: "center", value: (u) => ACCOUNT_STATUS[u.status]?.label },
+    { key: "createdAt", header: "Ngày đăng ký", width: 14, align: "center", numFmt: DATE_FMT, value: (u) => xlDate(u.createdAt) },
+  ];
+  // Tài khoản dev/test không đưa vào báo cáo
+  const loadExport = async (v: ExportValues) => {
+    const statuses = (v.status as string[]) || [];
+    return all
+      .filter((u) => u.role !== "dev")
+      .filter((u) => !statuses.length || statuses.includes(u.status))
+      .filter((u) => matches(String(v.keyword || ""), u.name, u.email, u.phoneNumber, u.position, u.rank))
+      .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  };
 
   return (
     <>
       <PageHeader
         title="Tài khoản"
         subtitle="Duyệt đăng ký, khoá / mở khoá và xem hồ sơ cán bộ"
-        extra={<Button onClick={exportExcel} disabled={!rows.length}>Xuất Excel</Button>}
+        extra={<Button icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>Xuất Excel</Button>}
       />
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
@@ -161,14 +175,16 @@ export default function Users() {
 
       <Card styles={{ body: { padding: 0 } }}>
         <Flex justify="space-between" wrap gap={12} style={{ padding: 16 }}>
-          <Segmented
+          <FilterChips<Tab>
             value={tab}
             onChange={(v) => setParams(v === "all" ? {} : { status: String(v) })}
             options={[
-              { value: "all", label: `Tất cả (${counts.all || 0})` },
+              { value: "all", label: "Tất cả", count: counts.all || 0 },
               ...(["pending", "approved", "disabled"] as AccountStatus[]).map((s) => ({
-                value: s,
-                label: `${ACCOUNT_STATUS[s].label} (${counts[s] || 0})`,
+                value: s as Tab,
+                label: ACCOUNT_STATUS[s].label,
+                count: counts[s] || 0,
+                color: STATUS_HEX[s],
               })),
             ]}
           />
@@ -200,6 +216,7 @@ export default function Users() {
                     <Flex gap={6} align="center">
                       <span style={{ fontWeight: 500 }}>{u.name}</span>
                       {u.role === "admin" && <Tag color="purple" bordered={false}>Admin</Tag>}
+                      {u.role === "dev" && <DevTag />}
                     </Flex>
                     <Text type="secondary" style={{ fontSize: 12 }}>
                       {u.provider === "google" && <GoogleOutlined style={{ marginRight: 4 }} />}
@@ -269,6 +286,27 @@ export default function Users() {
         actions={selected ? actionsFor(selected) : []}
         onAction={(k) => selected && confirm(selected, k)}
       />
+
+      <ExportExcelModal<IUser>
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        name="Tài khoản"
+        defaultTitle="Danh sách tài khoản cán bộ"
+        fields={[
+          { name: "status", label: "Trạng thái", type: "multi", options: OPTIONS.accountStatus },
+          { name: "keyword", label: "Từ khoá", type: "text", placeholder: "Tên, email, SĐT, chức vụ…" },
+        ]}
+        initialValues={{ status: tab === "all" ? [] : [tab], keyword: keyword.trim() || undefined }}
+        columns={exportColumns}
+        load={loadExport}
+        summary={(list) => [
+          { label: "Tổng tài khoản", value: list.length },
+          ...(["approved", "pending", "disabled"] as AccountStatus[]).map((k) => ({
+            label: ACCOUNT_STATUS[k].label,
+            value: list.filter((u) => u.status === k).length,
+          })),
+        ]}
+      />
     </>
   );
 }
@@ -317,6 +355,7 @@ function UserDrawer({
               <div style={{ marginTop: 6 }}>
                 <MetaTag meta={ACCOUNT_STATUS[user.status]} />
                 {user.role === "admin" && <Tag color="purple" bordered={false}>Admin</Tag>}
+                {user.role === "dev" && <DevTag />}
               </div>
             </div>
           </Flex>
@@ -341,7 +380,7 @@ function UserDrawer({
                 {[
                   ["Tham gia vụ việc", summary.data?.thamGiaVuViec],
                   ["Hồ sơ hoàn thành", summary.data?.hoanThanhHoSo],
-                  ["Nhiệm vụ hoàn thành", summary.data?.thamMuuVanBan],
+                  ["Tham mưu", summary.data?.thamMuuVanBan],
                   ["Trễ hạn", summary.data?.treHan],
                 ].map(([label, v]) => (
                   <Col span={12} key={label as string}>

@@ -3,11 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Card, Col, Empty, Flex, List, Progress, Row, Segmented, Skeleton, Table, Tag, Typography } from "antd";
 import {
-  AuditOutlined,
+  BellOutlined,
   CheckCircleOutlined,
-  ClockCircleOutlined,
   ExclamationCircleOutlined,
-  FileSearchOutlined,
   HourglassOutlined,
   ProfileOutlined,
   UserAddOutlined,
@@ -16,14 +14,18 @@ import dayjs from "dayjs";
 import { autopsyApi, professionalApi, statsApi, taskApi, userApi } from "@/api";
 import { MetaTag, MonthSwitcher, PageHeader, StatCard, UserAvatar } from "@/components/common";
 import { HBarChart, TrendChart } from "@/components/charts";
-import { CASE_TYPE, DONE_PROGRESS, TASK_CATEGORY, TASK_STATUS } from "@/constants";
+import { HeroRingCard, SplitBarCard } from "@/components/highlights";
+import { CASE_TYPE, DONE_PROGRESS, NOTIFICATION_TYPE, TASK_CATEGORY, TASK_STATUS } from "@/constants";
 import { fmtDate, fmtMoney, refName } from "@/utils/format";
+import { notificationLink } from "@/utils/notification";
+import { useAuth } from "@/auth/AuthContext";
 import type { CaseType, IUserStatistic, TaskCategory, TaskStatus } from "@/types";
 
 const { Text } = Typography;
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const { isAdmin } = useAuth();
   const [month, setMonth] = useState(dayjs());
   const [rankBy, setRankBy] = useState<"hoso" | "nhiemvu" | "trehan">("hoso");
   const m = month.month() + 1;
@@ -31,10 +33,18 @@ export default function Dashboard() {
 
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: statsApi.dashboard });
   const stats = useQuery({ queryKey: ["statistics", m, y], queryFn: () => statsApi.full(m, y) });
-  const tasks = useQuery({ queryKey: ["tasks", m, y], queryFn: () => taskApi.all(m, y) });
+  // Backend trả số liệu theo quyền: admin = toàn hệ thống, cán bộ = nhiệm vụ của mình
+  const tasks = useQuery({
+    queryKey: ["tasks", isAdmin ? "admin" : "mine", m, y],
+    queryFn: () => (isAdmin ? taskApi.all(m, y) : taskApi.mine(m, y)),
+  });
   const pros = useQuery({ queryKey: ["professional", "items", m, y], queryFn: () => professionalApi.filter({ month: m, year: y }) });
   const autopsy = useQuery({ queryKey: ["autopsy", "items", m, y], queryFn: () => autopsyApi.filter({ month: m, year: y }) });
-  const pendingUsers = useQuery({ queryKey: ["users", "pending"], queryFn: () => userApi.byStatus("pending") });
+  const pendingUsers = useQuery({
+    queryKey: ["users", "pending"],
+    queryFn: () => userApi.byStatus("pending"),
+    enabled: isAdmin,
+  });
 
   const d = dashboard.data;
 
@@ -51,6 +61,19 @@ export default function Dashboard() {
         })),
     [monthTasks],
   );
+  const byStatusKeyed = useMemo(
+    () =>
+      (Object.keys(TASK_STATUS) as TaskStatus[])
+        .filter((s) => s !== "CANCELLED")
+        .map((s) => ({
+          key: s,
+          label: TASK_STATUS[s].label,
+          value: monthTasks.filter((t) => t.status === s).length,
+          color: TASK_STATUS[s].hex,
+        })),
+    [monthTasks],
+  );
+  const overdueCount = byStatusKeyed.find((s) => s.key === "OVERDUE")?.value || 0;
   const byCategory = useMemo(
     () =>
       (Object.keys(TASK_CATEGORY) as TaskCategory[])
@@ -108,12 +131,16 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader
-        title={`Xin chào, ${d?.user.name || "Quản trị viên"}`}
-        subtitle={`Hôm nay ${dayjs().format("dddd, DD/MM/YYYY")}`}
+        title={`Xin chào, ${d?.user.name || (isAdmin ? "Quản trị viên" : "")}`}
+        subtitle={
+          isAdmin
+            ? `Hôm nay ${dayjs().format("dddd, DD/MM/YYYY")}`
+            : `Hôm nay ${dayjs().format("DD/MM/YYYY")}, bạn có ${d?.todayTasks ?? 0} nhiệm vụ cần hoàn thành`
+        }
         extra={<MonthSwitcher value={month} onChange={setMonth} />}
       />
 
-      {(pendingUsers.data?.length || 0) > 0 && (
+      {isAdmin && (pendingUsers.data?.length || 0) > 0 && (
         <Alert
           type="warning"
           showIcon
@@ -129,7 +156,7 @@ export default function Dashboard() {
       {/* ===== Toàn hệ thống ===== */}
       <Row gutter={[16, 16]}>
         {[
-          { label: "Tổng nhiệm vụ", value: d?.stats.totalTask, icon: <ProfileOutlined />, color: "#4F46E5", to: "/tasks" },
+          { label: isAdmin ? "Tổng nhiệm vụ" : "Nhiệm vụ của tôi", value: d?.stats.totalTask, icon: <ProfileOutlined />, color: "#1F5EFF", to: "/tasks" },
           { label: "Đã hoàn thành", value: d?.stats.completedTask, icon: <CheckCircleOutlined />, color: "#10B981", to: "/tasks?status=COMPLETED" },
           { label: "Chờ phê duyệt", value: d?.pendingApprovalTasks.length, icon: <HourglassOutlined />, color: "#F59E0B", to: "/tasks?status=PENDING_APPROVAL" },
           { label: "Quá hạn", value: d?.stats.overdueTask, icon: <ExclamationCircleOutlined />, color: "#EF4444", to: "/tasks?status=OVERDUE" },
@@ -143,7 +170,7 @@ export default function Dashboard() {
                 value={s.value ?? 0}
                 icon={s.icon}
                 color={s.color}
-                hint={s.label === "Tổng nhiệm vụ" ? `${d?.todayTasks || 0} việc đến hạn hôm nay` : undefined}
+                hint={s.to === "/tasks" ? `${d?.todayTasks || 0} việc đến hạn hôm nay` : undefined}
                 onClick={() => navigate(s.to)}
               />
             )}
@@ -153,39 +180,46 @@ export default function Dashboard() {
 
       {/* ===== Theo tháng ===== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} md={8}>
-          <StatCard
-            label={`Hồ sơ nghiệp vụ T${m}`}
-            value={
-              <>
-                {proDone}
-                <Text type="secondary" style={{ fontSize: 15, fontWeight: 500 }}> / {proItems.length}</Text>
-              </>
+        <Col xs={24} lg={12}>
+          <SplitBarCard
+            title={`Tình trạng nhiệm vụ tháng ${m}`}
+            onOpen={() => navigate("/tasks")}
+            items={byStatusKeyed.map((s) => ({ ...s, onClick: () => navigate(`/tasks?status=${s.key}`) }))}
+            totals={[
+              { value: monthTasks.filter((t) => t.status === "COMPLETED").length, label: "Hoàn thành" },
+              { value: monthTasks.filter((t) => t.status !== "CANCELLED").length, label: "Tổng nhiệm vụ" },
+            ]}
+            warning={
+              overdueCount > 0
+                ? `Có ${overdueCount} nhiệm vụ quá hạn trong tháng. Kiểm tra ngay để tránh chậm tiến độ.`
+                : undefined
             }
-            hint="đã hoàn thành"
-            icon={<FileSearchOutlined />}
-            color="#0EA5E9"
-            onClick={() => navigate("/professional")}
           />
         </Col>
-        <Col xs={24} md={8}>
-          <StatCard
-            label={`Khám nghiệm T${m}`}
-            value={auItems.length}
-            hint={`${unpaid.length} vụ chưa thanh toán`}
-            icon={<AuditOutlined />}
-            color="#8B5CF6"
-            onClick={() => navigate("/autopsy")}
-          />
-        </Col>
-        <Col xs={24} md={8}>
-          <StatCard
-            label="Tiền khám nghiệm chưa thanh toán"
-            value={<span style={{ fontSize: 22 }}>{fmtMoney(unpaidAmount)}</span>}
-            hint={`Tháng ${m}/${y}`}
-            icon={<ClockCircleOutlined />}
-            color="#EC4899"
-            onClick={() => navigate("/autopsy")}
+        <Col xs={24} lg={12}>
+          <HeroRingCard
+            title={`Chuyên môn tháng ${m}`}
+            percent={proItems.length ? (proDone / proItems.length) * 100 : 0}
+            center={`${proDone} hồ sơ`}
+            caption={`trên tổng ${proItems.length}`}
+            onOpen={() => navigate("/professional")}
+            tiles={[
+              {
+                value: `${proItems.length - proDone} hồ sơ`,
+                label: "Đang thực hiện",
+                onClick: () => navigate("/professional"),
+              },
+              {
+                value: `${auItems.length} vụ · ${unpaid.length} chưa TT`,
+                label: "Pháp y",
+                onClick: () => navigate("/autopsy"),
+              },
+              {
+                value: fmtMoney(unpaidAmount),
+                label: "Tiền khám nghiệm chưa thanh toán",
+                onClick: () => navigate("/autopsy"),
+              },
+            ]}
           />
         </Col>
       </Row>
@@ -208,14 +242,14 @@ export default function Dashboard() {
           </Card>
         </Col>
         <Col xs={24} xl={12}>
-          <Card title={`Hồ sơ nghiệp vụ tháng ${m} theo loại vụ`}>
+          <Card title={`Chuyên môn tháng ${m} theo loại vụ`}>
             {pros.isLoading ? <Skeleton active /> : <HBarChart data={byCaseType} unit="hồ sơ" color="#1baf7a" />}
           </Card>
         </Col>
 
         <Col xs={24} xl={12}>
           <Card
-            title="Cần phê duyệt"
+            title={isAdmin ? "Cần phê duyệt" : "Đang chờ duyệt"}
             extra={<Typography.Link onClick={() => navigate("/tasks?status=PENDING_APPROVAL")}>Xem tất cả</Typography.Link>}
           >
             <List
@@ -305,7 +339,7 @@ export default function Dashboard() {
                 onChange={(v) => setRankBy(v as typeof rankBy)}
                 options={[
                   { value: "hoso", label: "Hồ sơ" },
-                  { value: "nhiemvu", label: "Nhiệm vụ" },
+                  { value: "nhiemvu", label: "Tham mưu" },
                   { value: "trehan", label: "Trễ hạn" },
                 ]}
               />
@@ -343,7 +377,7 @@ export default function Dashboard() {
                     </Flex>
                   ),
                 },
-                { title: "Nhiệm vụ HT", dataIndex: ["tongQuan", "thamMuuVanBan"], width: 110, align: "right" },
+                { title: "Tham mưu", dataIndex: ["tongQuan", "thamMuuVanBan"], width: 110, align: "right" },
                 {
                   title: "Trễ hạn",
                   width: 90,
@@ -351,6 +385,45 @@ export default function Dashboard() {
                   render: (_, r) => (r.tongQuan.treHan ? <Tag color="error" bordered={false}>{r.tongQuan.treHan}</Tag> : 0),
                 },
               ]}
+            />
+          </Card>
+        </Col>
+        <Col span={24}>
+          <Card
+            title={
+              <span>
+                <BellOutlined style={{ marginRight: 8 }} />
+                Thông báo gần đây
+              </span>
+            }
+            extra={<Typography.Link onClick={() => navigate("/notifications")}>Xem tất cả</Typography.Link>}
+          >
+            <List
+              loading={dashboard.isLoading}
+              dataSource={(d?.notifications || []).slice(0, 6)}
+              locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có thông báo" /> }}
+              renderItem={(n) => (
+                <div
+                  className="list-item-hover"
+                  onClick={() => {
+                    const link = notificationLink(n);
+                    if (link) navigate(link);
+                  }}
+                >
+                  <Flex justify="space-between" gap={12} align="center">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="truncate" style={{ fontWeight: n.isRead ? 400 : 600 }}>{n.title}</div>
+                      <Text type="secondary" className="truncate" style={{ fontSize: 12, display: "block" }}>
+                        {n.body}
+                      </Text>
+                    </div>
+                    <Flex vertical align="flex-end" gap={2} style={{ flexShrink: 0 }}>
+                      <MetaTag meta={NOTIFICATION_TYPE[n.type]} />
+                      <Text type="secondary" style={{ fontSize: 12 }}>{dayjs(n.createdAt).fromNow()}</Text>
+                    </Flex>
+                  </Flex>
+                </div>
+              )}
             />
           </Card>
         </Col>

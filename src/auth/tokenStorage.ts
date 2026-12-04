@@ -28,7 +28,7 @@ export const tokenStorage = {
 export interface JwtPayload {
   id: string;
   email: string;
-  role: "user" | "admin";
+  role: "user" | "admin" | "dev";
   exp?: number;
 }
 

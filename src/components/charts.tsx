@@ -1,16 +1,14 @@
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
-  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { Empty, theme } from "antd";
+import { useId, type ReactNode } from "react";
+import { Empty, theme, Tooltip as AntTooltip } from "antd";
 
 /**
  * Biểu đồ dùng chung: 1 chuỗi dữ liệu → 1 màu (theo độ lớn), lưới mờ,
@@ -66,49 +64,60 @@ export interface BarDatum {
   color?: string;
 }
 
-/** Cột ngang, sắp xếp sẵn — hợp với nhãn tiếng Việt dài */
+/**
+ * Danh sách thanh ngang (thay cho biểu đồ cột có trục):
+ * tên + số trên cùng một dòng, thanh mảnh bên dưới, dài theo giá trị lớn nhất.
+ * Hợp với nhãn tiếng Việt dài — không còn trục / lưới chen chúc. Rê chuột: số + % trên tổng.
+ */
 export const HBarChart = ({
   data,
   unit = "",
   color = "#2a78d6",
-  height,
 }: {
   data: BarDatum[];
   unit?: string;
   color?: string;
+  /** Giữ để tương thích; danh sách tự cao theo số dòng */
   height?: number;
 }) => {
-  const t = useChartTokens();
   if (!data.length || data.every((d) => !d.value)) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu" />;
-  const h = height ?? Math.max(160, data.length * 38 + 20);
+  const max = Math.max(...data.map((d) => d.value), 1);
+  const total = data.reduce((sum, d) => sum + d.value, 0);
   return (
-    <ResponsiveContainer width="100%" height={h}>
-      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 32, bottom: 4, left: 4 }} barCategoryGap={8}>
-        <CartesianGrid horizontal={false} stroke={t.grid} strokeDasharray="0" />
-        <XAxis type="number" allowDecimals={false} tick={{ fill: t.axis, fontSize: 12 }} axisLine={false} tickLine={false} />
-        <YAxis
-          type="category"
-          dataKey="label"
-          width={150}
-          tick={{ fill: t.text, fontSize: 12 }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <Tooltip cursor={{ fill: t.grid, opacity: 0.5 }} content={<TooltipBox unit={unit} />} />
-        <Bar
-          dataKey="value"
-          radius={[0, 4, 4, 0]}
-          maxBarSize={22}
-          label={{ position: "right", fill: t.axis, fontSize: 12 }}
-          stroke={t.surface}
-          strokeWidth={2}
-        >
-          {data.map((d) => (
-            <Cell key={d.label} fill={d.color || color} />
-          ))}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+    <div className="bar-list" role="list">
+      {data.map((d, i) => {
+        const share = total ? Math.round((d.value / total) * 100) : 0;
+        const width = d.value ? Math.max(2, (d.value / max) * 100) : 0;
+        return (
+          <AntTooltip
+            key={d.label}
+            placement="topLeft"
+            title={`${d.label}: ${d.value.toLocaleString("vi-VN")} ${unit} · ${share}%`}
+          >
+            <div
+              className={`bar-row${d.value ? "" : " is-zero"}`}
+              role="listitem"
+              tabIndex={0}
+              aria-label={`${d.label}: ${d.value} ${unit}, ${share}%`}
+            >
+              <div className="bar-row-head">
+                <span className="bar-row-label">{d.label}</span>
+                <span className="bar-row-value">
+                  {d.value.toLocaleString("vi-VN")}
+                  {unit && <small> {unit}</small>}
+                </span>
+              </div>
+              <div className="bar-track">
+                <div
+                  className="bar-fill"
+                  style={{ width: `${width}%`, background: d.color || color, animationDelay: `${i * 70}ms` }}
+                />
+              </div>
+            </div>
+          </AntTooltip>
+        );
+      })}
+    </div>
   );
 };
 
@@ -125,12 +134,13 @@ export const TrendChart = ({
   height?: number;
 }) => {
   const t = useChartTokens();
+  const gid = `trend-${useId().replace(/:/g, "")}`;
   if (!data.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu" />;
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 10, right: 12, bottom: 0, left: -18 }}>
         <defs>
-          <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={color} stopOpacity={0.28} />
             <stop offset="100%" stopColor={color} stopOpacity={0} />
           </linearGradient>
@@ -144,11 +154,83 @@ export const TrendChart = ({
           dataKey="value"
           stroke={color}
           strokeWidth={2}
-          fill="url(#trendFill)"
+          fill={`url(#${gid})`}
           dot={{ r: 4, strokeWidth: 2, stroke: t.surface, fill: color }}
           activeDot={{ r: 6, strokeWidth: 2, stroke: t.surface }}
         />
       </AreaChart>
     </ResponsiveContainer>
+  );
+};
+
+export interface RankDatum {
+  id: string;
+  label: string;
+  value: number;
+  sub?: string;
+  avatar?: ReactNode;
+}
+
+/**
+ * Bảng xếp hạng: hạng (top 3 có huy hiệu) · avatar · tên + thanh mảnh · số & tỉ lệ.
+ * Thanh dài theo người cao nhất; rê chuột hiện số + % trên tổng.
+ */
+export const RankList = ({
+  data,
+  unit = "",
+  color = "#1F5EFF",
+  onSelect,
+  limit,
+}: {
+  data: RankDatum[];
+  unit?: string;
+  color?: string;
+  onSelect?: (id: string) => void;
+  limit?: number;
+}) => {
+  if (!data.length || data.every((d) => !d.value)) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu trong kỳ này" />;
+  const max = Math.max(...data.map((d) => d.value), 1);
+  const total = data.reduce((s, d) => s + d.value, 0);
+  const list = limit ? data.slice(0, limit) : data;
+  let rank = 0;
+  let prev = Number.NaN;
+  return (
+    <div className="rank-list" role="list" style={{ ["--rank" as string]: color }}>
+      {list.map((d, i) => {
+        if (d.value !== prev) rank = i + 1; // đồng hạng khi bằng điểm
+        prev = d.value;
+        const share = total ? Math.round((d.value / total) * 100) : 0;
+        const width = d.value ? Math.max(3, (d.value / max) * 100) : 0;
+        const medal = d.value && rank <= 3 ? ` medal-${rank}` : "";
+        return (
+          <AntTooltip key={d.id} placement="topLeft" title={`${d.label}: ${d.value.toLocaleString("vi-VN")} ${unit} · ${share}% tổng`}>
+            <div
+              className={`rank-row${d.value ? "" : " is-zero"}${onSelect ? " clickable" : ""}`}
+              role="listitem"
+              tabIndex={0}
+              onClick={() => onSelect?.(d.id)}
+              onKeyDown={(e) => e.key === "Enter" && onSelect?.(d.id)}
+              style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}
+            >
+              <span className={`rank-badge${medal}`}>{d.value ? rank : "–"}</span>
+              {d.avatar}
+              <div className="rank-main">
+                <div className="rank-head">
+                  <span className="rank-name">{d.label}</span>
+                  <span className="rank-value">
+                    {d.value.toLocaleString("vi-VN")}
+                    <small>{share}%</small>
+                  </span>
+                </div>
+                <div className="rank-track">
+                  <div className="rank-fill" style={{ width: `${width}%`, animationDelay: `${Math.min(i, 12) * 60}ms` }} />
+                </div>
+                {d.sub && <div className="rank-sub">{d.sub}</div>}
+              </div>
+            </div>
+          </AntTooltip>
+        );
+      })}
+    </div>
   );
 };

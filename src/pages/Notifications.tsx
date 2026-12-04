@@ -10,6 +10,8 @@ import { MetaTag, PageHeader } from "@/components/common";
 import { NOTIFICATION_TYPE, OPTIONS } from "@/constants";
 import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
 import { fmtDateTime, matches } from "@/utils/format";
+import { notificationLink } from "@/utils/notification";
+import { useAuth } from "@/auth/AuthContext";
 import type { INotification } from "@/types";
 
 const { Text } = Typography;
@@ -18,7 +20,9 @@ export default function Notifications() {
   const { message } = App.useApp();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [scope, setScope] = useState<"all" | "mine">("all");
+  const { isAdmin } = useAuth();
+  // "Toàn hệ thống" chỉ admin xem được (backend requireAdmin)
+  const [scope, setScope] = useState<"all" | "mine">(isAdmin ? "all" : "mine");
   const [types, setTypes] = useState<string[]>([]);
   const [recipient, setRecipient] = useState<string>();
   const [read, setRead] = useState<"all" | "unread" | "read">("all");
@@ -52,10 +56,9 @@ export default function Notifications() {
   };
 
   const goTo = (n: INotification) => {
-    if (n.data?.taskId) navigate(`/tasks?open=${n.data.taskId}`);
-    else if (n.type.startsWith("PROFESSIONAL")) navigate("/professional");
-    else if (n.type.startsWith("AUTOPSY")) navigate("/autopsy");
     if (scope === "mine" && !n.isRead) markRead([n._id]);
+    const link = notificationLink(n);
+    if (link) navigate(link);
   };
 
   const unreadMine = scope === "mine" ? rows.filter((n) => !n.isRead) : [];
@@ -67,7 +70,7 @@ export default function Notifications() {
         subtitle={
           scope === "all"
             ? "Nhật ký hoạt động: 100 thông báo gần nhất gửi tới mọi tài khoản"
-            : "Thông báo gửi tới tài khoản quản trị của bạn"
+            : "Thông báo gửi tới tài khoản của bạn"
         }
         extra={
           <>
@@ -85,14 +88,16 @@ export default function Notifications() {
 
       <Card styles={{ body: { padding: 0 } }}>
         <Flex wrap gap={10} style={{ padding: 16 }}>
-          <Segmented
-            value={scope}
-            onChange={(v) => setScope(v as typeof scope)}
-            options={[
-              { value: "all", label: "Toàn hệ thống" },
-              { value: "mine", label: "Của tôi" },
-            ]}
-          />
+          {isAdmin && (
+            <Segmented
+              value={scope}
+              onChange={(v) => setScope(v as typeof scope)}
+              options={[
+                { value: "all", label: "Toàn hệ thống" },
+                { value: "mine", label: "Của tôi" },
+              ]}
+            />
+          )}
           <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm tiêu đề, nội dung…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 220 }} />
           <Select mode="multiple" allowClear placeholder="Loại thông báo" options={OPTIONS.notificationType} value={types} onChange={setTypes} style={{ minWidth: 200 }} maxTagCount="responsive" />
           {scope === "all" && (

@@ -1,13 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi, userApi } from "@/api";
-import { decodeJwt, tokenStorage } from "./tokenStorage";
+import { decodeJwt, tokenStorage, type JwtPayload } from "./tokenStorage";
 import type { IUser } from "@/types";
 
 interface AuthState {
   user: IUser | null;
+  /** Quyền lấy từ token (giống app mobile), hồ sơ chỉ để hiển thị. Tài khoản dev cũng có quyền admin */
+  isAdmin: boolean;
+  /** Tài khoản dev/test: mọi dữ liệu nằm trong vùng test riêng (backend tự tách) */
+  isDev: boolean;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  /** "pending" = tài khoản Google mới tạo, đang chờ admin duyệt */
+  loginWithGoogle: () => Promise<"ok" | "pending">;
   logout: () => void;
   refreshProfile: () => Promise<void>;
 }
@@ -16,12 +22,16 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<IUser | null>(null);
+  const [role, setRole] = useState<JwtPayload["role"] | null>(null);
+  const isAdmin = role === "admin" || role === "dev";
+  const isDev = role === "dev";
   const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
 
   const logout = useCallback(() => {
     tokenStorage.clear();
     setUser(null);
+    setRole(null);
     queryClient.clear();
   }, [queryClient]);
 
@@ -30,16 +40,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setUser(profile);
   }, []);
 
+  /** Lưu phiên rồi tải hồ sơ; dùng chung cho đăng nhập email và Google */
+  const startSession = useCallback(
+    async (accessToken: string, refreshToken: string) => {
+      const payload = decodeJwt(accessToken);
+      if (!payload) throw new Error("Phiên đăng nhập không hợp lệ");
+      tokenStorage.set(accessToken, refreshToken);
+      setRole(payload.role);
+      try {
+        await refreshProfile();
+      } catch (e) {
+        tokenStorage.clear();
+        setRole(null);
+        throw e;
+      }
+    },
+    [refreshProfile],
+  );
+
   // Khôi phục phiên đăng nhập khi tải lại trang
   useEffect(() => {
     const payload = decodeJwt(tokenStorage.getAccess());
-    if (!payload || payload.role !== "admin") {
+    if (!payload) {
       tokenStorage.clear();
       setLoading(false);
       return;
     }
+    setRole(payload.role);
     refreshProfile()
-      .catch(() => tokenStorage.clear())
+      .catch(() => {
+        tokenStorage.clear();
+        setRole(null);
+      })
       .finally(() => setLoading(false));
   }, [refreshProfile]);
 
@@ -52,20 +84,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const login = useCallback(
     async (email: string, password: string) => {
       const res = await authApi.login(email.trim().toLowerCase(), password);
-      const { accessToken, refreshToken } = res.data;
-      const payload = decodeJwt(accessToken);
-      if (payload?.role !== "admin") {
-        throw new Error("Tài khoản này không có quyền quản trị");
-      }
-      tokenStorage.set(accessToken, refreshToken);
-      await refreshProfile();
+      await startSession(res.data.accessToken, res.data.refreshToken);
     },
-    [refreshProfile],
+    [startSession],
   );
 
+  const loginWithGoogle = useCallback(async (): Promise<"ok" | "pending"> => {
+    const { getGoogleIdToken } = await import("@/firebase");
+    const firebaseToken = await getGoogleIdToken();
+    const res = await authApi.loginWithGoogle(firebaseToken);
+    if (res.data?.pending || !res.data?.accessToken) return "pending";
+    await startSession(res.data.accessToken, res.data.refreshToken);
+    return "ok";
+  }, [startSession]);
+
   const value = useMemo(
-    () => ({ user, loading, login, logout, refreshProfile }),
-    [user, loading, login, logout, refreshProfile],
+    () => ({ user, isAdmin, isDev, loading, login, loginWithGoogle, logout, refreshProfile }),
+    [user, isAdmin, isDev, loading, login, loginWithGoogle, logout, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

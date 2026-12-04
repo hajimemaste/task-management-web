@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { userApi } from "@/api";
+import { useAuth } from "@/auth/AuthContext";
 
 /** Cán bộ đang hoạt động (dùng cho chọn người giao việc / cán bộ tham gia) */
 export const useActiveUsers = () => {
@@ -21,9 +22,18 @@ export const useActiveUsers = () => {
   return { ...q, options };
 };
 
-/** Bản đồ id → tên của mọi tài khoản (kể cả admin, đã khoá) để hiển thị */
+/**
+ * Bản đồ id → tên để hiển thị. Admin lấy được mọi tài khoản (kể cả đã khoá);
+ * cán bộ chỉ có danh sách đang hoạt động (API danh sách tài khoản chỉ dành cho admin).
+ */
 export const useUserNameMap = () => {
-  const accounts = useQuery({ queryKey: ["users", "accounts"], queryFn: userApi.allAccounts, staleTime: 60_000 });
+  const { isAdmin } = useAuth();
+  const accounts = useQuery({
+    queryKey: ["users", "accounts"],
+    queryFn: userApi.allAccounts,
+    staleTime: 60_000,
+    enabled: isAdmin,
+  });
   const active = useQuery({ queryKey: ["users", "active"], queryFn: userApi.activeUsers, staleTime: 60_000 });
 
   return useMemo(() => {
