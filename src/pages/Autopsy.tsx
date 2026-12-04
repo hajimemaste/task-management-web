@@ -249,7 +249,7 @@ function AutopsyMonth() {
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}>
-          <StatCard label="Số vụ trong tháng" value={pay.count} icon={<AuditOutlined />} color="#1F5EFF" />
+          <StatCard label="Số vụ trong tháng" value={pay.count} icon={<AuditOutlined />} color="#6C3BEA" />
         </Col>
         <Col xs={12} lg={6}>
           <StatCard label="Tổng tiền" value={<span style={{ fontSize: 20 }}>{fmtMoney(pay.total)}</span>} icon={<WalletOutlined />} color="#0EA5E9" />

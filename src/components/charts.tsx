@@ -178,7 +178,7 @@ export interface RankDatum {
 export const RankList = ({
   data,
   unit = "",
-  color = "#1F5EFF",
+  color = "#6C3BEA",
   onSelect,
   limit,
 }: {

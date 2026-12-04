@@ -1,33 +1,38 @@
 /* =========================================================
    Design: nền xám nhạt, thẻ trắng bo lớn, nút vuông viền mảnh,
-   điều hướng dạng "pill", nhấn màu xanh #1F5EFF.
+   điều hướng dạng "pill", nhấn màu tím #6C3BEA.
    ========================================================= */
 :root {
-  --bg: #eeeff2;
+  --bg: #f3f1fb;
   --surface: #ffffff;
-  --surface-2: #f6f7f9;
-  --border: #e6e8eb;
-  --border-soft: #eef0f2;
-  --text: #16181d;
-  --text-soft: #7a7f88;
-  --primary: #1f5eff;
-  --primary-soft: #eef3ff;
+  --surface-2: #f7f5fd;
+  --border: #e8e3f6;
+  --border-soft: #f0ecfa;
+  --text: #1b1633;
+  --text-soft: #7b7592;
+  --primary: #6c3bea;
+  --primary-deep: #5124c9;
+  --primary-soft: #f1ecfe;
+  --primary-grad: linear-gradient(135deg, #8b5cf6 0%, #6c3bea 55%, #5124c9 100%);
+  --shadow-card: 0 1px 2px rgba(76, 29, 149, 0.04), 0 8px 28px rgba(76, 29, 149, 0.06);
   --radius-card: 20px;
   --radius-tile: 14px;
-  --shadow-hover: 0 14px 34px rgba(16, 24, 40, 0.08);
+  --shadow-hover: 0 16px 38px rgba(76, 29, 149, 0.12);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --header-h: 72px;
 }
 
 :root[data-theme="dark"] {
-  --bg: #0e1015;
-  --surface: #171a21;
-  --surface-2: #1e222b;
-  --border: #2a2f39;
-  --border-soft: #232730;
-  --text: #edeef0;
-  --text-soft: #9ba1ab;
-  --primary-soft: rgba(31, 94, 255, 0.16);
+  --bg: #0f0d17;
+  --surface: #18151f;
+  --surface-2: #201c2a;
+  --border: #2d2839;
+  --border-soft: #25212f;
+  --text: #efedf5;
+  --text-soft: #a19bb3;
+  --primary: #8b6cf6;
+  --primary-soft: rgba(139, 108, 246, 0.16);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-hover: 0 14px 34px rgba(0, 0, 0, 0.35);
 }
 
@@ -232,9 +237,14 @@ body {
 }
 
 .nav-pill.active {
-  color: var(--primary);
-  background: var(--primary-soft);
+  color: #fff;
+  background: var(--primary-grad);
   font-weight: 600;
+  box-shadow: 0 8px 18px rgba(108, 59, 234, 0.32);
+}
+
+.nav-pill.active:hover {
+  color: #fff;
 }
 
 /* Khi thu gọn: nền mục co lại bằng ô biểu tượng (biểu tượng vẫn ở nguyên chỗ) */
@@ -440,7 +450,7 @@ body {
   overflow: hidden;
   border-radius: var(--radius-card) !important;
   border: none !important;
-  box-shadow: none;
+  box-shadow: var(--shadow-card);
   transition: transform 0.35s var(--ease), box-shadow 0.35s var(--ease);
 }
 
@@ -548,7 +558,7 @@ body {
 
 /* Thẻ nổi bật nền xanh (giống "Storage Usage") */
 .card-hero.ant-card {
-  background: linear-gradient(160deg, #7fa3ff 0%, #4277ff 38%, #1f5eff 100%) !important;
+  background: linear-gradient(150deg, #a78bfa 0%, #7c4dff 42%, #5124c9 100%) !important;
   color: #fff;
   overflow: hidden;
   position: relative;
@@ -898,7 +908,7 @@ body {
   width: 720px;
   height: 720px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(31, 94, 255, 0.22), transparent 65%);
+  background: radial-gradient(circle, rgba(108, 59, 234, 0.22), transparent 65%);
   filter: blur(20px);
   pointer-events: none;
   animation: heroGlow 10s ease-in-out infinite alternate;
@@ -1649,7 +1659,7 @@ body {
   background:
     radial-gradient(circle at 85% -20%, rgba(255, 255, 255, 0.35), transparent 55%),
     radial-gradient(circle at 10% 120%, rgba(139, 92, 246, 0.55), transparent 50%),
-    linear-gradient(120deg, #7fa3ff 0%, #4277ff 45%, #1f5eff 100%);
+    linear-gradient(120deg, #a78bfa 0%, #7c4dff 45%, #5124c9 100%);
 }
 .profile-hero-body {
   display: flex;
@@ -1807,7 +1817,7 @@ body {
 .theme-preview-dark { background: #0e1015; }
 .tp-side { width: 26%; border-radius: 6px; }
 .tp-main { flex: 1; display: flex; flex-direction: column; gap: 6px; }
-.tp-bar { height: 10px; width: 60%; border-radius: 4px; background: #1f5eff; }
+.tp-bar { height: 10px; width: 60%; border-radius: 4px; background: var(--primary); }
 .tp-card { flex: 1; border-radius: 6px; }
 .tp-card.short { flex: 0.6; }
 .theme-preview-light .tp-side, .theme-preview-light .tp-card { background: #fff; }
@@ -2589,4 +2599,72 @@ body {
     flex: 1;
     width: auto !important;
   }
+}
+
+/* ===================================================================
+   PHONG CÁCH TÍM (Medora-like): nút chính gradient, bảng, sider
+   =================================================================== */
+.ant-btn-primary:not(:disabled):not(.ant-btn-dangerous):not(.ant-btn-background-ghost) {
+  background: var(--primary-grad);
+  box-shadow: 0 6px 16px rgba(108, 59, 234, 0.28);
+  border: 0;
+}
+
+.ant-btn-primary:not(:disabled):not(.ant-btn-dangerous):not(.ant-btn-background-ghost):hover {
+  background: linear-gradient(135deg, #9a72f8 0%, #7a4cf0 55%, #5d2ed6 100%);
+  box-shadow: 0 8px 20px rgba(108, 59, 234, 0.36);
+}
+
+.app-sider {
+  border-inline-end: 0;
+  box-shadow: 1px 0 0 var(--border-soft), 6px 0 28px rgba(76, 29, 149, 0.04);
+}
+
+.nav-pill.active .ant-badge-count {
+  box-shadow: 0 0 0 2px #fff;
+}
+
+/* Tiêu đề bảng nền tím nhạt, bo góc như mẫu */
+.ant-table-wrapper .ant-table-thead > tr > th {
+  background: var(--surface-2) !important;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th:first-child {
+  border-start-start-radius: 12px !important;
+  border-end-start-radius: 12px;
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th:last-child {
+  border-start-end-radius: 12px !important;
+  border-end-end-radius: 12px;
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th {
+  border-bottom: 0 !important;
+}
+
+/* Biểu tượng thẻ số liệu: ô tím nhạt bo tròn hơn */
+.stat-icon {
+  border-radius: 14px;
+}
+
+/* Trang hiện hành trong phân trang */
+.ant-pagination .ant-pagination-item-active {
+  background: var(--primary-grad);
+  border: 0;
+}
+
+.ant-pagination .ant-pagination-item-active a {
+  color: #fff !important;
+}
+
+/* Thanh lọc theo tông tím */
+.filter-bar {
+  background: color-mix(in srgb, var(--surface-2) 80%, var(--primary) 3%);
+}
+
+:root[data-theme="dark"] .ant-btn-primary:not(:disabled):not(.ant-btn-dangerous):not(.ant-btn-background-ghost) {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
 }

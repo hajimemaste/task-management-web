@@ -156,7 +156,7 @@ export default function Dashboard() {
       {/* ===== Toàn hệ thống ===== */}
       <Row gutter={[16, 16]}>
         {[
-          { label: isAdmin ? "Tổng nhiệm vụ" : "Nhiệm vụ của tôi", value: d?.stats.totalTask, icon: <ProfileOutlined />, color: "#1F5EFF", to: "/tasks" },
+          { label: isAdmin ? "Tổng nhiệm vụ" : "Nhiệm vụ của tôi", value: d?.stats.totalTask, icon: <ProfileOutlined />, color: "#6C3BEA", to: "/tasks" },
           { label: "Đã hoàn thành", value: d?.stats.completedTask, icon: <CheckCircleOutlined />, color: "#10B981", to: "/tasks?status=COMPLETED" },
           { label: "Chờ phê duyệt", value: d?.pendingApprovalTasks.length, icon: <HourglassOutlined />, color: "#F59E0B", to: "/tasks?status=PENDING_APPROVAL" },
           { label: "Quá hạn", value: d?.stats.overdueTask, icon: <ExclamationCircleOutlined />, color: "#EF4444", to: "/tasks?status=OVERDUE" },
@@ -354,7 +354,7 @@ export default function Dashboard() {
                 <RankList
                   limit={8}
                   unit={rankBy === "hoso" ? "hồ sơ" : rankBy === "nhiemvu" ? "văn bản" : "lượt"}
-                  color={rankBy === "hoso" ? "#10B981" : rankBy === "nhiemvu" ? "#1F5EFF" : "#EF4444"}
+                  color={rankBy === "hoso" ? "#10B981" : rankBy === "nhiemvu" ? "#6C3BEA" : "#EF4444"}
                   data={ranking.map((r) => ({
                     id: r.userId,
                     label: r.name,

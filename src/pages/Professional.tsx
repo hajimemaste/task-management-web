@@ -203,7 +203,7 @@ function ProfessionalMonth() {
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}>
-          <StatCard label="Tổng hồ sơ" value={summary.total} icon={<FileSearchOutlined />} color="#1F5EFF" />
+          <StatCard label="Tổng hồ sơ" value={summary.total} icon={<FileSearchOutlined />} color="#6C3BEA" />
         </Col>
         <Col xs={12} lg={6}>
           <StatCard label="Đã hoàn thành" value={summary.done} icon={<CheckCircleOutlined />} color="#10B981" />

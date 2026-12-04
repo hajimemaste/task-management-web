@@ -29,7 +29,7 @@ const CONFIG: Record<
   professional: {
     title: "Chuyên môn",
     subtitle: "Hồ sơ chuyên môn theo tháng — chọn một hồ sơ để xem chi tiết",
-    color: "#1F5EFF",
+    color: "#6C3BEA",
     fetch: professionalApi.months,
     stats: (c) => {
       const items = (c.mainContent || []) as { progress?: string; submissionDeadline?: string; completedAt?: string }[];
@@ -51,7 +51,7 @@ const CONFIG: Record<
   autopsy: {
     title: "Pháp y",
     subtitle: "Hồ sơ pháp y theo tháng — chọn một hồ sơ để xem chi tiết",
-    color: "#8B5CF6",
+    color: "#EC4899",
     fetch: autopsyApi.months,
     stats: (c) => {
       const items = (c.mainContent || []) as { paymentStatus?: string }[];
@@ -159,7 +159,7 @@ export default function CaseMonthList({ kind, onOpen }: { kind: Kind; onOpen: (m
                     </div>
                     <Flex align="center" gap={8}>
                       {isCurrent && (
-                        <Tag color="blue" bordered={false} style={{ margin: 0 }}>
+                        <Tag color="purple" bordered={false} style={{ margin: 0 }}>
                           Tháng hiện tại
                         </Tag>
                       )}

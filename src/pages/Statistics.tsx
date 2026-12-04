@@ -26,8 +26,8 @@ const { Text } = Typography;
 /** Chỉ số dùng cho biểu đồ (giống bộ chọn trên app: Hoàn thành / Tham mưu / Trễ) */
 const METRICS = {
   hoso: { label: "Hồ sơ hoàn thành", unit: "hồ sơ", color: "#10B981", get: (r: IUserStatistic) => r.tongQuan.hoanThanhHoSo },
-  thamgia: { label: "Tham gia vụ việc", unit: "vụ việc", color: "#8B5CF6", get: (r: IUserStatistic) => r.tongQuan.thamGiaVuViec },
-  thammuu: { label: "Tham mưu", unit: "văn bản", color: "#1F5EFF", get: (r: IUserStatistic) => r.tongQuan.thamMuuVanBan },
+  thamgia: { label: "Tham gia vụ việc", unit: "vụ việc", color: "#0EA5E9", get: (r: IUserStatistic) => r.tongQuan.thamGiaVuViec },
+  thammuu: { label: "Tham mưu", unit: "văn bản", color: "#6C3BEA", get: (r: IUserStatistic) => r.tongQuan.thamMuuVanBan },
   trehan: { label: "Chậm / không hoàn thành", unit: "nhiệm vụ", color: "#EF4444", get: (r: IUserStatistic) => r.tongQuan.treHan },
 } as const;
 type Metric = keyof typeof METRICS;
@@ -152,14 +152,14 @@ export default function Statistics() {
           <StatCard label="Hồ sơ đã hoàn thành" value={loading ? "…" : data.totalHs} icon={<FileDoneOutlined />} color="#10B981" />
         </Col>
         <Col xs={12} lg={6}>
-          <StatCard label="Văn bản tham mưu" value={loading ? "…" : data.totalTask} icon={<FileTextOutlined />} color="#1F5EFF" />
+          <StatCard label="Văn bản tham mưu" value={loading ? "…" : data.totalTask} icon={<FileTextOutlined />} color="#6C3BEA" />
         </Col>
         <Col xs={12} lg={6}>
           <StatCard
             label="Lượt tham gia vụ việc"
             value={loading ? "…" : sum(officers, (r) => r.tongQuan.thamGiaVuViec)}
             icon={<TeamOutlined />}
-            color="#8B5CF6"
+            color="#0EA5E9"
           />
         </Col>
         <Col xs={12} lg={6}>
@@ -283,7 +283,7 @@ export default function Statistics() {
                       <div style={{ fontWeight: 500 }}>
                         {r.name}
                         {r.userId === user?._id && (
-                          <Tag bordered={false} color="blue" style={{ marginInlineStart: 6 }}>
+                          <Tag bordered={false} color="purple" style={{ marginInlineStart: 6 }}>
                             Bạn
                           </Tag>
                         )}

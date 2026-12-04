@@ -69,7 +69,7 @@ export default function Colleagues() {
                     <div className="truncate" style={{ fontWeight: 600 }}>
                       {u.name}
                       {u._id === user?._id && (
-                        <Tag bordered={false} color="blue" style={{ marginInlineStart: 6 }}>
+                        <Tag bordered={false} color="purple" style={{ marginInlineStart: 6 }}>
                           Bạn
                         </Tag>
                       )}

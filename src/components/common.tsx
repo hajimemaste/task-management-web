@@ -115,7 +115,7 @@ export const StatCard = ({
   </Card>
 );
 
-const PALETTE = ["#1F5EFF", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6"];
+const PALETTE = ["#6C3BEA", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444", "#F97316", "#EC4899", "#14B8A6"];
 const colorOf = (s: string) => PALETTE[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
 
 export const UserAvatar = ({
@@ -210,7 +210,7 @@ export const FilterChips = <V extends string>({
           role="radio"
           aria-checked={active}
           className={`filter-chip${active ? " is-active" : ""}`}
-          style={{ ["--chip" as string]: o.color || "#1F5EFF" }}
+          style={{ ["--chip" as string]: o.color || "#6C3BEA" }}
           onClick={() => onChange(o.value)}
         >
           <span className="filter-chip-dot" />
