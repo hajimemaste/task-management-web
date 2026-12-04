@@ -35,8 +35,7 @@ import {
   MoreOutlined,
   PictureOutlined,
   PlusOutlined,
-  SearchOutlined,
-} from "@ant-design/icons";
+  SearchOutlined, TagOutlined, FlagOutlined, TeamOutlined, CloseCircleOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { professionalApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
@@ -227,12 +226,12 @@ function ProfessionalMonth() {
             onChange={(e) => setKeyword(e.target.value)}
             style={{ width: 240 }}
           />
-          <Select mode="multiple" allowClear placeholder="Loại vụ" options={OPTIONS.caseType} value={caseTypes} onChange={setCaseTypes} style={{ minWidth: 170 }} maxTagCount="responsive" />
-          <Select mode="multiple" allowClear placeholder="Tiến độ" options={OPTIONS.caseProgress} value={progressList} onChange={setProgressList} style={{ minWidth: 200 }} maxTagCount="responsive" />
+          <Select mode="multiple" allowClear placeholder="Loại vụ" prefix={<TagOutlined />} options={OPTIONS.caseType} value={caseTypes} onChange={setCaseTypes} style={{ minWidth: 170 }} maxTagCount="responsive" />
+          <Select mode="multiple" allowClear placeholder="Tiến độ" prefix={<FlagOutlined />} options={OPTIONS.caseProgress} value={progressList} onChange={setProgressList} style={{ minWidth: 200 }} maxTagCount="responsive" />
           <Select
             mode="multiple"
             allowClear
-            placeholder="Cán bộ"
+            placeholder="Cán bộ" prefix={<TeamOutlined />}
             options={userOptions}
             optionFilterProp="label"
             value={officerIds}
@@ -242,7 +241,7 @@ function ProfessionalMonth() {
           />
           <Select
             allowClear
-            placeholder="Hình ảnh"
+            placeholder="Hình ảnh" prefix={<PictureOutlined />}
             value={hasImages === undefined ? undefined : String(hasImages)}
             onChange={(v) => setHasImages(v === undefined ? undefined : v === "true")}
             options={[
@@ -253,7 +252,9 @@ function ProfessionalMonth() {
           />
           {hasFilter && (
             <Button
-              type="link"
+              type="text"
+              className="filter-clear"
+              icon={<CloseCircleOutlined />}
               onClick={() => {
                 setKeyword("");
                 setCaseTypes([]);

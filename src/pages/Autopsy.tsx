@@ -4,6 +4,7 @@ import CaseMonthList from "@/components/CaseMonthList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   App,
+  Grid,
   Button,
   Card,
   Col,
@@ -33,8 +34,7 @@ import {
   MoreOutlined,
   PlusOutlined,
   SearchOutlined,
-  WalletOutlined,
-} from "@ant-design/icons";
+  WalletOutlined, MedicineBoxOutlined, ClockCircleOutlined, TeamOutlined, CloseCircleOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { autopsyApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
@@ -211,6 +211,7 @@ function AutopsyMonth() {
   const unpaidSelected = rows.filter((r) => selectedKeys.includes(r._id) && r.paymentStatus !== "PAID");
   const hasFilter = !!(debounced || form.length || timeCategory.length || paymentStatus.length || officerIds.length);
 
+  const isMobile = !Grid.useBreakpoint().md;
   const summaryCols = [
     { title: "Tên", dataIndex: "name", ellipsis: true },
     { title: "Số vụ", dataIndex: "cases", width: 80, align: "right" as const },
@@ -270,11 +271,12 @@ function AutopsyMonth() {
 
       <Card styles={{ body: { padding: 0 } }}>
         <Tabs
+          className={isMobile ? "tabs-fill" : undefined}
           tabBarStyle={{ padding: "0 16px", marginBottom: 0 }}
           items={[
             {
               key: "list",
-              label: "Danh sách biên bản",
+              label: isMobile ? "Biên bản" : "Danh sách biên bản",
               children: (
                 <>
                   <Flex wrap gap={10} className="filter-bar" style={{ padding: 16 }} align="center">
@@ -286,13 +288,13 @@ function AutopsyMonth() {
                       onChange={(e) => setKeyword(e.target.value)}
                       style={{ width: 240 }}
                     />
-                    <Select mode="multiple" allowClear placeholder="Hình thức" options={OPTIONS.autopsyForm} value={form} onChange={setForm} style={{ minWidth: 150 }} />
-                    <Select mode="multiple" allowClear placeholder="Thời gian" options={OPTIONS.timeCategory} value={timeCategory} onChange={setTimeCategory} style={{ minWidth: 170 }} maxTagCount="responsive" />
-                    <Select mode="multiple" allowClear placeholder="Thanh toán" options={OPTIONS.paymentStatus} value={paymentStatus} onChange={setPaymentStatus} style={{ minWidth: 170 }} />
+                    <Select mode="multiple" allowClear placeholder="Hình thức" prefix={<MedicineBoxOutlined />} options={OPTIONS.autopsyForm} value={form} onChange={setForm} style={{ minWidth: 150 }} maxTagCount="responsive" />
+                    <Select mode="multiple" allowClear placeholder="Thời gian" prefix={<ClockCircleOutlined />} options={OPTIONS.timeCategory} value={timeCategory} onChange={setTimeCategory} style={{ minWidth: 170 }} maxTagCount="responsive" />
+                    <Select mode="multiple" allowClear placeholder="Thanh toán" prefix={<WalletOutlined />} options={OPTIONS.paymentStatus} value={paymentStatus} onChange={setPaymentStatus} style={{ minWidth: 170 }} maxTagCount="responsive" />
                     <Select
                       mode="multiple"
                       allowClear
-                      placeholder="Cán bộ"
+                      placeholder="Cán bộ" prefix={<TeamOutlined />}
                       options={userOptions}
                       optionFilterProp="label"
                       value={officerIds}
@@ -302,7 +304,9 @@ function AutopsyMonth() {
                     />
                     {hasFilter && (
                       <Button
-                        type="link"
+                        type="text"
+                        className="filter-clear"
+                        icon={<CloseCircleOutlined />}
                         onClick={() => {
                           setKeyword("");
                           setForm([]);
@@ -410,22 +414,22 @@ function AutopsyMonth() {
             },
             {
               key: "officer",
-              label: "Thanh toán theo cán bộ",
+              label: isMobile ? "Theo cán bộ" : "Thanh toán theo cán bộ",
               children: (
                 <div style={{ padding: 16 }}>
                   <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>
                     Số tiền mỗi vụ được chia đều cho các cán bộ tham gia vụ đó.
                   </Text>
-                  <Table rowKey="name" size="middle" loading={monthAll.isLoading} dataSource={pay.byOfficer} columns={summaryCols} pagination={false} />
+                  <Table className="table-stack" rowKey="name" size="middle" loading={monthAll.isLoading} dataSource={pay.byOfficer} columns={stackColumns(summaryCols)} pagination={false} />
                 </div>
               ),
             },
             {
               key: "unit",
-              label: "Thanh toán theo đơn vị",
+              label: isMobile ? "Theo đơn vị" : "Thanh toán theo đơn vị",
               children: (
                 <div style={{ padding: 16 }}>
-                  <Table rowKey="name" size="middle" loading={monthAll.isLoading} dataSource={pay.byUnit} columns={summaryCols} pagination={false} />
+                  <Table className="table-stack" rowKey="name" size="middle" loading={monthAll.isLoading} dataSource={pay.byUnit} columns={stackColumns(summaryCols)} pagination={false} />
                 </div>
               ),
             },

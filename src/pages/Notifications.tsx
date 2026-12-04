@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Badge, Button, Card, Empty, Flex, Input, Select, Segmented, Table, Typography } from "antd";
-import { CheckOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { CheckOutlined, ReloadOutlined, SearchOutlined, BellOutlined, UserOutlined, EyeOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { notificationApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
@@ -99,12 +99,14 @@ export default function Notifications() {
             />
           )}
           <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm tiêu đề, nội dung…" value={keyword} onChange={(e) => setKeyword(e.target.value)} style={{ width: 220 }} />
-          <Select mode="multiple" allowClear placeholder="Loại thông báo" options={OPTIONS.notificationType} value={types} onChange={setTypes} style={{ minWidth: 200 }} maxTagCount="responsive" />
+          <Select mode="multiple" allowClear placeholder="Loại thông báo" prefix={<BellOutlined />} options={OPTIONS.notificationType} value={types} onChange={setTypes} style={{ minWidth: 200 }} maxTagCount="responsive" />
           {scope === "all" && (
-            <Select allowClear showSearch optionFilterProp="label" placeholder="Người nhận" options={userOptions} value={recipient} onChange={setRecipient} style={{ width: 190 }} />
+            <Select allowClear showSearch optionFilterProp="label" placeholder="Người nhận" prefix={<UserOutlined />} options={userOptions} value={recipient} onChange={setRecipient} style={{ width: 190 }} />
           )}
           <Select
             value={read}
+            prefix={<EyeOutlined />}
+            className={read === "all" ? "filter-idle" : undefined}
             onChange={setRead}
             style={{ width: 130 }}
             options={[

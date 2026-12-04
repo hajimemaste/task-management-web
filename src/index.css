@@ -2027,22 +2027,20 @@ body {
     width: 100%;
   }
 
-  /* Tabs không bị "…" */
-  .ant-tabs-nav-list .ant-tabs-tab {
-    padding: 10px 2px;
-  }
-
-  .ant-tabs > .ant-tabs-nav .ant-tabs-nav-operations {
+  /* Tabs: các tab chia đều, không bị "…" */
+  .tabs-fill > .ant-tabs-nav .ant-tabs-nav-operations {
     display: none !important;
   }
 
-  .ant-tabs > .ant-tabs-nav .ant-tabs-nav-wrap {
-    overflow-x: auto !important;
-    scrollbar-width: none;
+  .tabs-fill > .ant-tabs-nav .ant-tabs-nav-list {
+    flex: 1;
   }
 
-  .ant-tabs-top > .ant-tabs-nav .ant-tabs-nav-list {
-    transform: none !important;
+  .tabs-fill > .ant-tabs-nav .ant-tabs-tab {
+    flex: 1;
+    justify-content: center;
+    margin: 0 !important;
+    padding: 12px 4px;
   }
 }
 
@@ -2329,5 +2327,266 @@ body {
 @media (max-width: 767px) {
   .stats-search {
     width: 100% !important;
+  }
+}
+
+/* ===================================================================
+   THANH LỌC (.filter-bar) — khung nền nhạt, ô lọc trắng bo tròn
+   =================================================================== */
+.filter-bar {
+  margin: 12px 12px 6px;
+  padding: 12px !important;
+  gap: 10px !important;
+  align-items: center;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-2) 75%, var(--primary) 3%);
+  border: 1px solid var(--border-soft);
+}
+
+/* Kích thước: lấp đầy hàng, không để ô lẻ loi */
+.filter-bar > .ant-input-affix-wrapper {
+  flex: 2 1 240px;
+  max-width: 360px;
+  width: auto !important;
+}
+
+.filter-bar > .ant-select {
+  flex: 1 1 170px;
+  max-width: 260px;
+  min-width: 150px !important;
+  width: auto !important;
+}
+
+.filter-bar > .ant-space {
+  gap: 10px !important;
+}
+
+/* Ô nhập / chọn / ngày */
+.filter-bar .ant-input-affix-wrapper,
+.filter-bar .ant-select .ant-select-selector,
+.filter-bar .ant-picker,
+.filter-bar .ant-space-compact > .ant-btn {
+  min-height: 40px;
+  border-radius: 12px !important;
+  border-color: transparent !important;
+  background: var(--surface) !important;
+  box-shadow: inset 0 0 0 1px var(--border-soft), 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  transition: box-shadow 0.2s var(--ease), background 0.2s var(--ease);
+}
+
+.filter-bar .ant-select .ant-select-selector {
+  padding-inline: 12px !important;
+  align-items: center;
+}
+
+.filter-bar .ant-input-affix-wrapper {
+  padding-inline: 12px;
+}
+
+.filter-bar .ant-input-affix-wrapper:hover,
+.filter-bar .ant-select:not(.ant-select-disabled):hover .ant-select-selector,
+.filter-bar .ant-picker:hover,
+.filter-bar .ant-space-compact > .ant-btn:hover {
+  box-shadow: inset 0 0 0 1px var(--border), 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+}
+
+.filter-bar .ant-input-affix-wrapper-focused,
+.filter-bar .ant-select-focused .ant-select-selector,
+.filter-bar .ant-picker-focused {
+  box-shadow: inset 0 0 0 1.5px var(--primary), 0 0 0 4px color-mix(in srgb, var(--primary) 14%, transparent) !important;
+}
+
+/* Biểu tượng đầu ô */
+.filter-bar .ant-input-prefix,
+.filter-bar .ant-select-prefix {
+  color: var(--text-soft);
+  font-size: 14px;
+  margin-inline-end: 8px;
+}
+
+.filter-bar .ant-input::placeholder,
+.filter-bar .ant-select-selection-placeholder,
+.filter-bar .ant-picker-input > input::placeholder {
+  color: var(--text-soft) !important;
+  opacity: 0.85;
+}
+
+/* Ô đang có giá trị: tô màu chính để dễ nhận biết */
+.filter-bar .ant-select:not(.filter-idle):has(.ant-select-selection-item) .ant-select-selector,
+.filter-bar .ant-input-affix-wrapper:has(input:not(:placeholder-shown)) {
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent) !important;
+}
+
+.filter-bar .ant-select:not(.filter-idle):has(.ant-select-selection-item) .ant-select-prefix,
+.filter-bar .ant-input-affix-wrapper:has(input:not(:placeholder-shown)) .ant-input-prefix {
+  color: var(--primary);
+}
+
+.filter-bar .ant-select-single:not(.filter-idle) .ant-select-selection-item {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+/* Thẻ đã chọn trong ô chọn nhiều */
+.filter-bar .ant-select-multiple .ant-select-selection-item {
+  height: 26px;
+  line-height: 24px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+  font-weight: 500;
+  padding-inline: 8px 4px;
+}
+
+.filter-bar .ant-select-multiple .ant-select-selection-item-remove {
+  color: color-mix(in srgb, var(--primary) 70%, transparent);
+}
+
+.filter-bar .ant-select-multiple .ant-select-selection-overflow-item-rest .ant-select-selection-item {
+  padding-inline: 8px;
+}
+
+/* Segmented + chọn tháng trong thanh lọc */
+.filter-bar .ant-segmented {
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.filter-bar .ant-segmented .ant-segmented-item-label {
+  min-height: 34px;
+  line-height: 34px;
+  padding-inline: 14px;
+}
+
+.filter-bar .ant-space-compact > .ant-btn,
+.filter-bar .ant-space-compact > .ant-picker {
+  border-radius: 0 !important;
+}
+
+.filter-bar .ant-space-compact > :first-child {
+  border-radius: 12px 0 0 12px !important;
+}
+
+.filter-bar .ant-space-compact > :last-child {
+  border-radius: 0 12px 12px 0 !important;
+}
+
+/* Nút xoá lọc */
+.filter-bar .filter-clear {
+  height: 40px;
+  border-radius: 12px;
+  color: var(--text-soft);
+  font-weight: 500;
+}
+
+.filter-bar .filter-clear:hover {
+  color: #ef4444 !important;
+  background: color-mix(in srgb, #ef4444 8%, transparent) !important;
+}
+
+/* Tham mưu: nhóm tìm kiếm dạt phải và lấp đầy */
+.filter-bar > .ant-space:last-child:not(:first-child) {
+  flex: 1 1 520px;
+  justify-content: flex-end;
+}
+
+.filter-bar > .ant-space:last-child:not(:first-child) > .ant-space-item:has(> .ant-input-affix-wrapper) {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+.filter-bar > .ant-space:last-child:not(:first-child) > .ant-space-item:has(> .ant-select) {
+  flex: 1 1 170px;
+  max-width: 240px;
+}
+
+.filter-bar > .ant-space > .ant-space-item > .ant-input-affix-wrapper,
+.filter-bar > .ant-space > .ant-space-item > .ant-select {
+  width: 100% !important;
+}
+
+/* Dải thẻ trạng thái ngay dưới thanh lọc */
+.filter-bar + .filter-chips,
+.filter-bar + div > .filter-chips {
+  margin-top: 4px;
+}
+
+@media (max-width: 767px) {
+  .filter-bar {
+    margin: 10px 10px 4px;
+    padding: 10px !important;
+    gap: 8px !important;
+    border-radius: 14px;
+  }
+
+  .filter-bar > .ant-input-affix-wrapper {
+    max-width: none;
+  }
+
+  .filter-bar > .ant-select {
+    min-width: 0 !important;
+    max-width: none;
+  }
+
+  .filter-bar > .ant-space:last-child:not(:first-child) > .ant-space-item:has(> .ant-input-affix-wrapper),
+  .filter-bar > .ant-space:last-child:not(:first-child) > .ant-space-item:has(> .ant-select) {
+    max-width: none;
+  }
+
+  .filter-bar .ant-segmented .ant-segmented-item-label {
+    padding-inline: 8px;
+  }
+
+  .filter-bar .filter-clear {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  .filter-bar {
+    margin: 0 0 12px !important;
+  }
+
+  .table-stack .ant-table-tbody {
+    padding-inline: 0;
+  }
+}
+
+@media (max-width: 575px) {
+  .filter-bar .ant-select-prefix {
+    display: none;
+  }
+
+  .filter-bar .ant-select .ant-select-selector {
+    padding-inline: 12px 10px !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .filter-bar > .ant-space {
+    flex-wrap: wrap;
+  }
+
+  .filter-bar > .ant-space > .ant-space-item {
+    width: auto !important;
+    flex: 1 1 100%;
+  }
+
+  .filter-bar > .ant-space > .ant-space-item:has(> .ant-select) {
+    flex: 1 1 calc(50% - 5px) !important;
+    min-width: 0;
+  }
+
+  .filter-bar > .ant-space > .ant-space-item > .ant-space-compact {
+    display: flex;
+    width: 100%;
+  }
+
+  .filter-bar > .ant-space > .ant-space-item > .ant-space-compact > .ant-picker {
+    flex: 1;
+    width: auto !important;
   }
 }

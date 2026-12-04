@@ -29,8 +29,7 @@ import {
   EditOutlined,
   MoreOutlined,
   PlusOutlined,
-  SearchOutlined,
-} from "@ant-design/icons";
+  SearchOutlined, AppstoreOutlined, UserOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { dropboxApi, taskApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
@@ -301,12 +300,12 @@ export default function Tasks() {
               onChange={(e) => setKeyword(e.target.value)}
               style={{ width: 200 }}
             />
-            <Select allowClear placeholder="Loại công tác" options={OPTIONS.taskCategory} value={category} onChange={setCategory} style={{ width: 190 }} />
+            <Select allowClear placeholder="Loại công tác" prefix={<AppstoreOutlined />} options={OPTIONS.taskCategory} value={category} onChange={setCategory} style={{ width: 190 }} />
             <Select
               allowClear
               showSearch
               optionFilterProp="label"
-              placeholder="Người thực hiện"
+              placeholder="Người thực hiện" prefix={<UserOutlined />}
               options={userOptions}
               value={assignee}
               onChange={setAssignee}
