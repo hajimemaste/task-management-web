@@ -11,11 +11,13 @@ import {
   SearchOutlined,
   TableOutlined,
   TeamOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { FilterChips, MonthSwitcher, PageHeader, StatCard, UserAvatar, stackColumns, POPUP_FIT } from "@/components/common";
 import { RankList, TrendChart } from "@/components/charts";
 import ProfileDrawer from "@/components/ProfileDrawer";
+import OfficerStats from "@/components/OfficerStats";
 import { useAuth } from "@/auth/AuthContext";
 import { useStatistics, type StatPeriod } from "@/hooks/useStatistics";
 import { matches } from "@/utils/format";
@@ -42,7 +44,8 @@ export default function Statistics() {
   const [month, setMonth] = useState(dayjs());
   const [year, setYear] = useState(dayjs().year());
   const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().startOf("month"), dayjs()]);
-  const [view, setView] = useState<"table" | "chart">("chart");
+  const [view, setView] = useState<"table" | "chart" | "officer">("chart");
+  const [officerId, setOfficerId] = useState<string | null>(null);
   const [metric, setMetric] = useState<Metric>("hoso");
   const [keyword, setKeyword] = useState("");
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -85,6 +88,12 @@ export default function Statistics() {
   );
 
   const openProfile = (id: string) => (id === user?._id ? navigate("/settings") : setProfileId(id));
+  /** Bấm vào cán bộ ở biểu đồ / bảng → mở thống kê riêng của cán bộ đó */
+  const openOfficer = (id: string) => {
+    setOfficerId(id);
+    setView("officer");
+  };
+  const trendSub = mode === "month" ? "6 tháng gần nhất" : mode === "year" ? `Các tháng năm ${year}` : "Các tháng trong khoảng đã chọn";
 
   return (
     <>
@@ -178,15 +187,20 @@ export default function Statistics() {
         title={
           <Segmented
             value={view}
-            onChange={(v) => setView(v as typeof view)}
+            onChange={(v) => {
+              // Mở "Theo cán bộ" lần đầu: chọn sẵn cán bộ đứng đầu bảng xếp hạng
+              if (v === "officer" && !officerId && ranking[0]) setOfficerId(ranking[0].id);
+              setView(v as typeof view);
+            }}
             options={[
               { value: "chart", label: "Biểu đồ", icon: <BarChartOutlined /> },
               { value: "table", label: "Bảng số liệu", icon: <TableOutlined /> },
+              { value: "officer", label: "Theo cán bộ", icon: <UserOutlined /> },
             ]}
           />
         }
         extra={
-          <Input
+          view !== "officer" && <Input
             allowClear
             prefix={<SearchOutlined />}
             placeholder="Tìm cán bộ…"
@@ -197,7 +211,22 @@ export default function Statistics() {
           />
         }
       >
-        {view === "chart" ? (
+        {view === "officer" ? (
+          <OfficerStats
+            officers={officers}
+            points={points}
+            metrics={METRICS}
+            metric={metric}
+            onMetricChange={setMetric}
+            loading={loading}
+            periodText={periodText}
+            trendSub={trendSub}
+            selectedId={officerId}
+            onSelect={setOfficerId}
+            onOpenProfile={openProfile}
+            meId={user?._id}
+          />
+        ) : view === "chart" ? (
           <>
             <div style={{ marginBottom: 18 }}>
               <FilterChips<Metric>
@@ -226,7 +255,7 @@ export default function Statistics() {
                     </div>
                   </Flex>
                   <div style={{ maxHeight: 620, overflowY: "auto", marginInline: -12, paddingInline: 0 }}>
-                    <RankList data={ranking} unit={def.unit} color={def.color} onSelect={openProfile} />
+                    <RankList data={ranking} unit={def.unit} color={def.color} onSelect={openOfficer} />
                   </div>
                 </Col>
                 <Col xs={24} xl={10}>
@@ -253,7 +282,7 @@ export default function Statistics() {
                   </div>
                   <div className="chart-panel-title">Diễn biến theo tháng</div>
                   <div className="chart-panel-sub" style={{ marginBottom: 8 }}>
-                    {mode === "month" ? "6 tháng gần nhất" : mode === "year" ? `Các tháng năm ${year}` : "Các tháng trong khoảng đã chọn"}
+                    {trendSub}
                   </div>
                   {trend.length > 1 ? (
                     <TrendChart data={trend} unit={def.unit} color={def.color} height={260} />
@@ -271,7 +300,7 @@ export default function Statistics() {
             dataSource={rows}
             pagination={{ pageSize: 15, hideOnSinglePage: true }}
             scroll={{ x: 860 }}
-            onRow={(r) => ({ onClick: () => openProfile(r.userId), style: { cursor: "pointer" } })}
+            onRow={(r) => ({ onClick: () => openOfficer(r.userId), style: { cursor: "pointer" } })}
             locale={{ emptyText: <Empty description="Chưa có dữ liệu" /> }}
             columns={stackColumns([
               {
