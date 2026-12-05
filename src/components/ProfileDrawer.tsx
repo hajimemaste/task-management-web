@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Card, Col, Descriptions, Drawer, Empty, Flex, Row, Typography } from "antd";
+import { GiftOutlined, IdcardOutlined, SafetyOutlined, UserOutlined } from "@ant-design/icons";
+import { Card, Col, Drawer, Empty, Row, Typography } from "antd";
 import { userApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
 import { UserAvatar } from "@/components/common";
@@ -48,27 +49,55 @@ export default function ProfileDrawer({ userId, onClose }: { userId: string | nu
   const u = profile.data;
 
   return (
-    <Drawer open={!!userId} onClose={onClose} width={480} title="Hồ sơ cán bộ" loading={profile.isLoading}>
+    <Drawer open={!!userId} onClose={onClose} width={480} title="Hồ sơ cán bộ" loading={profile.isLoading} className="pd-drawer">
       {profile.isError && <Empty description={getErrorMessage(profile.error, "Không tải được hồ sơ")} />}
       {u && (
         <>
-          <Flex vertical align="center" gap={8} style={{ marginBottom: 24 }}>
-            <UserAvatar name={u.name} avatar={u.avatar} size={88} />
-            <Typography.Title level={4} style={{ margin: 0 }}>
-              {u.name}
-            </Typography.Title>
-            <Text type="secondary">{u.email}</Text>
-          </Flex>
+          <div className="pd-hero">
+            <UserAvatar name={u.name} avatar={u.avatar} size={72} />
+            <div className="pd-hero-info">
+              <div className="pd-name">{u.name}</div>
+              {u.email && <div className="pd-email">{u.email}</div>}
+              {(u.rank || u.position) && (
+                <div className="pd-email" style={{ marginTop: 6 }}>
+                  {[u.rank, u.position].filter(Boolean).join(" · ")}
+                </div>
+              )}
+            </div>
+          </div>
 
-          <Descriptions column={1} size="small" bordered style={{ marginBottom: 24 }}>
-            <Descriptions.Item label="Ngày sinh">{u.dateOfBirth ? fmtDate(u.dateOfBirth) : "Chưa cập nhật"}</Descriptions.Item>
-            <Descriptions.Item label="Giới tính">{u.gender !== undefined ? GENDER[u.gender] || "—" : "Chưa cập nhật"}</Descriptions.Item>
-            <Descriptions.Item label="Cấp bậc">{u.rank || "Chưa cập nhật"}</Descriptions.Item>
-            <Descriptions.Item label="Chức vụ">{u.position || "Chưa cập nhật"}</Descriptions.Item>
-          </Descriptions>
+          <div className="pd-section-title">Thông tin</div>
+          <div className="pd-info">
+            {[
+              [<SafetyOutlined key="i" />, "Cấp bậc", u.rank],
+              [<IdcardOutlined key="i" />, "Chức vụ", u.position],
+              [<UserOutlined key="i" />, "Giới tính", u.gender !== undefined ? GENDER[u.gender] : undefined],
+              [<GiftOutlined key="i" />, "Ngày sinh", u.dateOfBirth ? fmtDate(u.dateOfBirth) : undefined],
+            ].map(([icon, label, v]) => (
+              <div className="pd-info-item" key={label as string}>
+                <span className="pd-info-icon">{icon}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div className="pd-info-label">{label}</div>
+                  <div className={v ? "pd-info-value" : "pd-info-value empty"}>{v || "Chưa cập nhật"}</div>
+                </div>
+              </div>
+            ))}
+          </div>
 
-          <Typography.Title level={5}>Nhiệm vụ đã tham gia</Typography.Title>
-          <AchievementCards data={stats.data} loading={stats.isLoading} />
+          <div className="pd-section-title">Nhiệm vụ đã tham gia</div>
+          <div className="pd-stats pd-stats-2">
+            {[
+              ["Vụ việc tham gia", stats.data?.thamGiaVuViec ?? 0, "#6C3BEA"],
+              ["Hồ sơ hoàn thành", `${stats.data?.hoanThanhHoSo ?? 0}/${stats.data?.tongHoSo ?? 0}`, "#10B981"],
+              ["Tham mưu (văn bản)", stats.data?.thamMuuVanBan ?? 0, "#0EA5E9"],
+              ["Chậm / không hoàn thành", stats.data?.treHan ?? 0, "#EF4444"],
+            ].map(([label, v, color]) => (
+              <div className="pd-stat" key={label as string} style={{ ["--c" as string]: color as string }}>
+                <div className="pd-stat-value">{stats.isLoading ? "…" : v}</div>
+                <div className="pd-stat-label">{label}</div>
+              </div>
+            ))}
+          </div>
         </>
       )}
     </Drawer>

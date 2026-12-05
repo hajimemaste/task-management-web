@@ -6,13 +6,14 @@ import {
   Button,
   Card,
   Col,
-  Descriptions,
   Drawer,
   Dropdown,
   Empty,
   Flex,
   Input,
+  Pagination,
   Row,
+  Skeleton,
   Space,
   Table,
   Tag,
@@ -20,16 +21,24 @@ import {
   Typography,
 } from "antd";
 import {
+  CalendarOutlined,
   CheckOutlined,
   CloseOutlined,
+  CrownOutlined,
   DeleteOutlined,
   DownloadOutlined,
+  GiftOutlined,
   GoogleOutlined,
+  IdcardOutlined,
   LockOutlined,
+  LoginOutlined,
   MailOutlined,
   MoreOutlined,
+  PhoneOutlined,
+  SafetyOutlined,
   SearchOutlined,
   UnlockOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { taskApi, userApi } from "@/api";
@@ -52,12 +61,25 @@ const DevTag = () => (
   </Tooltip>
 );
 type Tab = "all" | AccountStatus;
+type Kind = "approve" | "reject" | "disable" | "enable" | "makeAdmin" | "makeUser";
+type Act = { key: Kind; label: string; icon: React.ReactNode; danger?: boolean };
+
+const RoleTag = ({ u }: { u: IUser }) =>
+  u.role === "dev" ? (
+    <DevTag />
+  ) : u.role === "admin" ? (
+    <Tag color="purple" bordered={false} icon={<CrownOutlined />}>
+      Admin
+    </Tag>
+  ) : (
+    <Tag bordered={false}>User</Tag>
+  );
 const STATUS_HEX: Record<AccountStatus, string> = { pending: "#F59E0B", approved: "#10B981", rejected: "#EF4444", disabled: "#6B7280" };
 
 export default function Users() {
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
-  const { user: me } = useAuth();
+  const { user: me, isMaster } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab = (params.get("status") as Tab) || "all";
   const [keyword, setKeyword] = useState("");
@@ -86,7 +108,8 @@ export default function Users() {
   };
 
   const action = useMutation({
-    mutationFn: ({ id, kind }: { id: string; kind: "approve" | "reject" | "disable" | "enable" }) => userApi[kind](id),
+    mutationFn: ({ id, kind }: { id: string; kind: Kind }) =>
+      kind === "makeAdmin" ? userApi.setRole(id, "admin") : kind === "makeUser" ? userApi.setRole(id, "user") : userApi[kind](id),
     onSuccess: (res) => {
       message.success((res as { message?: string })?.message || "Đã cập nhật");
       setSelected(null);
@@ -95,7 +118,7 @@ export default function Users() {
     onError: (e) => message.error(getErrorMessage(e)),
   });
 
-  const confirm = (u: IUser, kind: "approve" | "reject" | "disable" | "enable") => {
+  const confirm = (u: IUser, kind: Kind) => {
     const text = {
       approve: { title: "Duyệt tài khoản?", content: `${u.name} sẽ đăng nhập được vào app và nhận email thông báo.`, ok: "Duyệt", danger: false },
       reject: {
@@ -106,6 +129,18 @@ export default function Users() {
       },
       disable: { title: "Khoá tài khoản?", content: `${u.name} sẽ không thể đăng nhập cho tới khi được mở khoá.`, ok: "Khoá", danger: true },
       enable: { title: "Mở khoá tài khoản?", content: `${u.name} sẽ đăng nhập lại được.`, ok: "Mở khoá", danger: false },
+      makeAdmin: {
+        title: "Cấp quyền admin?",
+        content: `${u.name} sẽ có toàn quyền quản trị: giao nhiệm vụ, duyệt hồ sơ, duyệt / khoá tài khoản cán bộ. Tài khoản admin không còn nằm trong danh sách cán bộ được giao việc.`,
+        ok: "Cấp quyền admin",
+        danger: false,
+      },
+      makeUser: {
+        title: "Chuyển về quyền user?",
+        content: `${u.name} sẽ mất quyền quản trị và trở lại là cán bộ thường. Có hiệu lực ngay.`,
+        ok: "Chuyển về user",
+        danger: true,
+      },
     }[kind];
     modal.confirm({
       title: text.title,
@@ -117,10 +152,19 @@ export default function Users() {
     });
   };
 
-  const actionsFor = (u: IUser) => {
-    // Tài khoản dev/test chỉ để xem: backend cũng chặn mọi thao tác quản lý
-    if (u._id === me?._id || u.role === "admin" || u.role === "dev" || me?.role === "dev") return [];
-    const list: { key: "approve" | "reject" | "disable" | "enable"; label: string; icon: React.ReactNode; danger?: boolean }[] = [];
+  const actionsFor = (u: IUser): Act[] => {
+    // Tài khoản dev/test chỉ để xem: backend cũng chặn mọi thao tác quản lý.
+    // Tài khoản admin chỉ master quản lý được.
+    if (u._id === me?._id || u.isMaster || u.role === "dev" || me?.role === "dev") return [];
+    if (u.role === "admin" && !isMaster) return [];
+    const list: Act[] = [];
+    if (isMaster && u.status === "approved") {
+      list.push(
+        u.role === "admin"
+          ? { key: "makeUser", label: "Chuyển về user", icon: <UserOutlined /> }
+          : { key: "makeAdmin", label: "Cấp quyền admin", icon: <CrownOutlined /> },
+      );
+    }
     if (u.status === "pending") {
       list.push({ key: "approve", label: "Duyệt", icon: <CheckOutlined /> });
       list.push({ key: "reject", label: "Từ chối", icon: <CloseOutlined />, danger: true });
@@ -155,7 +199,7 @@ export default function Users() {
     <>
       <PageHeader
         title="Tài khoản"
-        subtitle="Duyệt đăng ký, khoá / mở khoá và xem hồ sơ cán bộ"
+        subtitle={isMaster ? "Duyệt đăng ký, phân quyền admin / user, khoá / mở khoá tài khoản" : "Duyệt đăng ký, khoá / mở khoá và xem hồ sơ cán bộ"}
         extra={<Button icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>Xuất Excel</Button>}
       />
 
@@ -214,11 +258,7 @@ export default function Users() {
                 <Flex align="center" gap={12}>
                   <UserAvatar name={u.name} avatar={u.avatar} size={38} />
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <Flex gap={6} align="center" wrap>
-                      <span style={{ fontWeight: 500 }}>{u.name}</span>
-                      {u.role === "admin" && <Tag color="purple" bordered={false}>Admin</Tag>}
-                      {u.role === "dev" && <DevTag />}
-                    </Flex>
+                    <span style={{ fontWeight: 500 }}>{u.name}</span>
                     <Text type="secondary" className="truncate" style={{ fontSize: 12, display: "block" }}>
                       {u.provider === "google" && <GoogleOutlined style={{ marginRight: 4 }} />}
                       {u.email}
@@ -227,6 +267,7 @@ export default function Users() {
                 </Flex>
               ),
             },
+            { title: "Quyền", dataIndex: "role", width: 110, render: (_, u) => <RoleTag u={u} /> },
             { title: "Cấp bậc", dataIndex: "rank", width: 130, render: (v) => v || <Text type="secondary">—</Text> },
             { title: "Chức vụ", dataIndex: "position", width: 160, render: (v) => v || <Text type="secondary">—</Text> },
             { title: "SĐT", dataIndex: "phoneNumber", width: 130, render: (v) => v || <Text type="secondary">—</Text> },
@@ -245,7 +286,7 @@ export default function Users() {
             },
             {
               title: "",
-              width: 150,
+              width: 190,
               align: "right",
               render: (_, u) => {
                 const acts = actionsFor(u);
@@ -320,94 +361,130 @@ function UserDrawer({
 }: {
   user: IUser | null;
   onClose: () => void;
-  actions: { key: "approve" | "reject" | "disable" | "enable"; label: string; icon: React.ReactNode; danger?: boolean }[];
-  onAction: (k: "approve" | "reject" | "disable" | "enable") => void;
+  actions: Act[];
+  onAction: (k: Kind) => void;
 }) {
   const id = user?._id;
   const enabled = !!id && user?.status === "approved";
   const summary = useQuery({ queryKey: ["users", "summary", id], queryFn: () => userApi.completedStats(id!), enabled });
   const tasks = useQuery({ queryKey: ["tasks", "byUser", id], queryFn: () => taskApi.filter({ userId: id! }), enabled });
+  const [page, setPage] = useState(1);
+  const PAGE = 6;
+  const sorted = useMemo(
+    () => [...(tasks.data || [])].sort((a, b) => dayjs(b.deadline).valueOf() - dayjs(a.deadline).valueOf()),
+    [tasks.data],
+  );
 
   return (
     <Drawer
       open={!!user}
       onClose={onClose}
+      afterOpenChange={(o) => o && setPage(1)}
       width={560}
       title="Hồ sơ cán bộ"
-      extra={
-        <Space>
-          {actions.map((a) => (
-            <Button key={a.key + a.label} danger={a.danger} icon={a.icon} type={a.key === "approve" ? "primary" : "default"} onClick={() => onAction(a.key)}>
-              {a.label}
-            </Button>
-          ))}
-        </Space>
-      }
+      className="pd-drawer"
     >
       {user && (
         <>
-          <Flex align="center" gap={16} style={{ marginBottom: 20 }}>
-            <UserAvatar name={user.name} avatar={user.avatar} size={64} />
-            <div>
-              <Typography.Title level={4} style={{ margin: 0 }}>
-                {user.name}
-              </Typography.Title>
-              <Text type="secondary">{user.email}</Text>
-              <div style={{ marginTop: 6 }}>
-                <MetaTag meta={ACCOUNT_STATUS[user.status]} />
-                {user.role === "admin" && <Tag color="purple" bordered={false}>Admin</Tag>}
-                {user.role === "dev" && <DevTag />}
+          <div className="pd-hero">
+            <UserAvatar name={user.name} avatar={user.avatar} size={72} />
+            <div className="pd-hero-info">
+              <div className="pd-name">{user.name}</div>
+              <div className="pd-email">
+                {user.provider === "google" && <GoogleOutlined style={{ marginRight: 4 }} />}
+                {user.email}
               </div>
+              <Flex gap={6} wrap justify="inherit" className="pd-tags">
+                <MetaTag meta={ACCOUNT_STATUS[user.status]} />
+                <RoleTag u={user} />
+              </Flex>
             </div>
-          </Flex>
+          </div>
 
-          <Descriptions column={2} size="small" bordered>
-            <Descriptions.Item label="Cấp bậc">{user.rank || "—"}</Descriptions.Item>
-            <Descriptions.Item label="Chức vụ">{user.position || "—"}</Descriptions.Item>
-            <Descriptions.Item label="SĐT">{user.phoneNumber || "—"}</Descriptions.Item>
-            <Descriptions.Item label="Giới tính">{user.gender !== undefined ? GENDER[user.gender] || "—" : "—"}</Descriptions.Item>
-            <Descriptions.Item label="Ngày sinh">{fmtDate(user.dateOfBirth)}</Descriptions.Item>
-            <Descriptions.Item label="Đăng nhập">{user.provider === "google" ? "Google" : "Email"}</Descriptions.Item>
-            <Descriptions.Item label="Đăng ký">{fmtDateTime(user.createdAt)}</Descriptions.Item>
-            <Descriptions.Item label="Xác thực email">{user.isEmailVerified ? "Đã xác thực" : "Chưa"}</Descriptions.Item>
-          </Descriptions>
+          {actions.length > 0 && (
+            <div className="pd-actions">
+              {actions.map((a) => (
+                <Button
+                  key={a.key + a.label}
+                  danger={a.danger}
+                  icon={a.icon}
+                  type={a.key === "approve" ? "primary" : "default"}
+                  onClick={() => onAction(a.key)}
+                >
+                  {a.label}
+                </Button>
+              ))}
+            </div>
+          )}
+
+          <div className="pd-section-title">Thông tin</div>
+          <div className="pd-info">
+            {[
+              [<SafetyOutlined key="i" />, "Cấp bậc", user.rank],
+              [<IdcardOutlined key="i" />, "Chức vụ", user.position],
+              [<PhoneOutlined key="i" />, "Số điện thoại", user.phoneNumber],
+              [<UserOutlined key="i" />, "Giới tính", user.gender !== undefined ? GENDER[user.gender] : undefined],
+              [<GiftOutlined key="i" />, "Ngày sinh", user.dateOfBirth ? fmtDate(user.dateOfBirth) : undefined],
+              [<LoginOutlined key="i" />, "Đăng nhập bằng", user.provider === "google" ? "Google" : "Email"],
+              [<CalendarOutlined key="i" />, "Ngày đăng ký", user.createdAt ? fmtDateTime(user.createdAt) : undefined],
+              [<MailOutlined key="i" />, "Xác thực email", user.isEmailVerified ? "Đã xác thực" : "Chưa xác thực"],
+            ].map(([icon, label, v]) => (
+              <div className="pd-info-item" key={label as string}>
+                <span className="pd-info-icon">{icon}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div className="pd-info-label">{label}</div>
+                  <div className={v ? "pd-info-value" : "pd-info-value empty"}>{v || "Chưa cập nhật"}</div>
+                </div>
+              </div>
+            ))}
+          </div>
 
           {enabled && (
             <>
-              <Typography.Title level={5} style={{ marginTop: 24 }}>
-                Thành tích (toàn thời gian)
-              </Typography.Title>
-              <Row gutter={[12, 12]}>
+              <div className="pd-section-title">Thành tích (toàn thời gian)</div>
+              <div className="pd-stats">
                 {[
-                  ["Tham gia vụ việc", summary.data?.thamGiaVuViec],
-                  ["Hồ sơ hoàn thành", summary.data?.hoanThanhHoSo],
-                  ["Tham mưu", summary.data?.thamMuuVanBan],
-                  ["Trễ hạn", summary.data?.treHan],
-                ].map(([label, v]) => (
-                  <Col span={12} key={label as string}>
-                    <Card size="small" loading={summary.isLoading}>
-                      <Text type="secondary" style={{ fontSize: 12 }}>{label}</Text>
-                      <div className="stat-value" style={{ fontSize: 22 }}>{(v as number) ?? 0}</div>
-                    </Card>
-                  </Col>
+                  ["Tham gia vụ việc", summary.data?.thamGiaVuViec, "#6C3BEA"],
+                  ["Hồ sơ hoàn thành", summary.data?.hoanThanhHoSo, "#10B981"],
+                  ["Tham mưu", summary.data?.thamMuuVanBan, "#0EA5E9"],
+                  ["Trễ hạn", summary.data?.treHan, "#EF4444"],
+                ].map(([label, v, color]) => (
+                  <div className="pd-stat" key={label as string} style={{ ["--c" as string]: color as string }}>
+                    <div className="pd-stat-value">{summary.isLoading ? "…" : ((v as number) ?? 0)}</div>
+                    <div className="pd-stat-label">{label}</div>
+                  </div>
                 ))}
-              </Row>
+              </div>
 
-              <Typography.Title level={5} style={{ marginTop: 24 }}>
-                Nhiệm vụ được giao ({tasks.data?.length ?? 0})
-              </Typography.Title>
-              <Table
-                size="small"
-                rowKey="_id"
-                loading={tasks.isLoading}
-                dataSource={[...(tasks.data || [])].sort((a, b) => dayjs(b.deadline).valueOf() - dayjs(a.deadline).valueOf())}
-                pagination={{ pageSize: 6, hideOnSinglePage: true, size: "small" }}
-                columns={[
-                  { title: "Nhiệm vụ", dataIndex: "title", ellipsis: true },
-                  { title: "Hạn", dataIndex: "deadline", width: 100, render: fmtDate },
-                  { title: "Trạng thái", dataIndex: "status", width: 130, render: (s) => <MetaTag meta={TASK_STATUS[s as keyof typeof TASK_STATUS]} /> },
-                ]}
-              />
+              <div className="pd-section-title">
+                Nhiệm vụ được giao <span className="pd-count">{tasks.data?.length ?? 0}</span>
+              </div>
+              {tasks.isLoading ? (
+                <Skeleton active paragraph={{ rows: 4 }} title={false} />
+              ) : !sorted.length ? (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có nhiệm vụ" />
+              ) : (
+                <>
+                  <div className="pd-tasks">
+                    {sorted.slice((page - 1) * PAGE, page * PAGE).map((t) => (
+                      <div className="pd-task" key={t._id}>
+                        <div className="pd-task-title">{t.title}</div>
+                        <Flex justify="space-between" align="center" gap={8} wrap>
+                          <span className="pd-task-date">
+                            <CalendarOutlined /> Hạn {fmtDate(t.deadline)}
+                          </span>
+                          <MetaTag meta={TASK_STATUS[t.status as keyof typeof TASK_STATUS]} />
+                        </Flex>
+                      </div>
+                    ))}
+                  </div>
+                  {sorted.length > PAGE && (
+                    <Flex justify="center" style={{ marginTop: 12 }}>
+                      <Pagination simple size="small" current={page} pageSize={PAGE} total={sorted.length} onChange={setPage} />
+                    </Flex>
+                  )}
+                </>
+              )}
             </>
           )}
         </>

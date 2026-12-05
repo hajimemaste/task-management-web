@@ -23,6 +23,8 @@ export interface IUser {
   position?: string;
   rank?: string;
   role: UserRole;
+  /** Tài khoản master (admin@gmail.com): được phân quyền admin / user */
+  isMaster?: boolean;
   approvedBy?: string;
   approvedAt?: string;
   createdAt?: string;

@@ -58,7 +58,7 @@ const readCollapsed = () => {
 };
 
 export default function AppLayout() {
-  const { user, isAdmin, isDev, logout } = useAuth();
+  const { user, isAdmin, isMaster, isDev, logout } = useAuth();
   const { mode, toggle } = useThemeMode();
   const navigate = useNavigate();
   const location = useLocation();
@@ -131,7 +131,7 @@ export default function AppLayout() {
   };
 
   const badgeFor = (key: string) => (key === "/users" && pendingCount ? pendingCount : 0);
-  const roleLabel = isDev ? "Tài khoản Dev / Test" : isAdmin ? "Quản trị viên" : user?.rank || "Cán bộ";
+  const roleLabel = isDev ? "Tài khoản Dev / Test" : isMaster ? "Quản trị viên · Master" : isAdmin ? "Quản trị viên" : user?.rank || "Cán bộ";
 
   const brand = (mini: boolean) => (
     <Flex align="center" gap={10} className="brand" onClick={() => go("/")}>

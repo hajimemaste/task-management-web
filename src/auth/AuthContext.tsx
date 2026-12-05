@@ -6,8 +6,10 @@ import type { IUser } from "@/types";
 
 interface AuthState {
   user: IUser | null;
-  /** Quyền lấy từ token (giống app mobile), hồ sơ chỉ để hiển thị. Tài khoản dev cũng có quyền admin */
+  /** Quyền lấy từ hồ sơ (database) — đổi quyền có hiệu lực ngay; trước khi tải hồ sơ thì dùng token. Dev cũng có quyền admin */
   isAdmin: boolean;
+  /** Tài khoản master: phân quyền admin / user cho tài khoản khác */
+  isMaster: boolean;
   /** Tài khoản dev/test: mọi dữ liệu nằm trong vùng test riêng (backend tự tách) */
   isDev: boolean;
   loading: boolean;
@@ -23,8 +25,10 @@ const AuthContext = createContext<AuthState | null>(null);
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<IUser | null>(null);
   const [role, setRole] = useState<JwtPayload["role"] | null>(null);
-  const isAdmin = role === "admin" || role === "dev";
-  const isDev = role === "dev";
+  const effectiveRole = user?.role ?? role;
+  const isAdmin = effectiveRole === "admin" || effectiveRole === "dev";
+  const isDev = effectiveRole === "dev";
+  const isMaster = !!user?.isMaster;
   const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
 
@@ -99,8 +103,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [startSession]);
 
   const value = useMemo(
-    () => ({ user, isAdmin, isDev, loading, login, loginWithGoogle, logout, refreshProfile }),
-    [user, isAdmin, isDev, loading, login, loginWithGoogle, logout, refreshProfile],
+    () => ({ user, isAdmin, isMaster, isDev, loading, login, loginWithGoogle, logout, refreshProfile }),
+    [user, isAdmin, isMaster, isDev, loading, login, loginWithGoogle, logout, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

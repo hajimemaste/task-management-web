@@ -79,6 +79,9 @@ export const userApi = {
   reject: (id: string) => http.patch(`/api/auth/admin/users/${id}/reject`),
   disable: (id: string) => http.patch(`/api/auth/admin/users/${id}/disable`),
   enable: (id: string) => http.patch(`/api/auth/admin/users/${id}/enable`),
+  /** Phân quyền (chỉ tài khoản master) */
+  setRole: (id: string, role: "admin" | "user") =>
+    http.patch<{ message: string }>(`/api/auth/admin/users/${id}/role`, { role }),
 };
 
 export interface IStatisticsSummary {
