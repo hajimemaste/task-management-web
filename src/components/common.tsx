@@ -38,13 +38,21 @@ export const PageHeader = ({
 );
 
 /** Số chạy từ 0 → giá trị khi xuất hiện / thay đổi (tắt nếu người dùng giảm chuyển động) */
+/**
+ * Thiết bị cảm ứng / màn nhỏ (điện thoại, iPad): tắt bớt hiệu ứng để cuộn mượt, đặc biệt trên iOS Safari.
+ * Đọc một lần khi tải trang.
+ */
+export const LITE_MOTION =
+  typeof window !== "undefined" &&
+  !!window.matchMedia?.("(hover: none), (pointer: coarse), (max-width: 1199px), (prefers-reduced-motion: reduce)").matches;
+
 export const CountUp = ({ value, duration = 900 }: { value: number; duration?: number }) => {
   const [shown, setShown] = useState(value);
   const from = useRef(0);
 
   useEffect(() => {
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || !Number.isFinite(value)) {
+    // Màn cảm ứng: hiện số ngay, không chạy đếm từng khung hình (đỡ render lại liên tục khi tải trang)
+    if (LITE_MOTION || !Number.isFinite(value)) {
       setShown(value);
       from.current = value;
       return;
@@ -160,7 +168,7 @@ export const OfficerTags = ({ officers, max = 3 }: { officers?: IUserRef[]; max?
 export const MonthSwitcher = ({ value, onChange }: { value: Dayjs; onChange: (d: Dayjs) => void }) => (
   <Space.Compact>
     <Button icon={<LeftOutlined />} onClick={() => onChange(value.subtract(1, "month"))} />
-    <DatePicker
+    <DatePicker popupAlign={POPUP_FIT}
       picker="month"
       value={value}
       allowClear={false}
@@ -265,6 +273,12 @@ export const ExpandableText = ({ text, lines = 2, className }: { text?: string; 
     </div>
   );
 };
+
+/**
+ * Popup (lịch, danh sách chọn) luôn nằm trong màn hình: không đủ chỗ thì lật và dịch vào trong,
+ * tránh bị đẩy ra ngoài trên laptop màn thấp (Windows phóng to 125–150%).
+ */
+export const POPUP_FIT = { overflow: { adjustX: 1, adjustY: 1, shiftX: true, shiftY: true } } as const;
 
 /**
  * Bảng dạng thẻ trên điện thoại: gắn nhãn cột (data-label) vào từng ô,

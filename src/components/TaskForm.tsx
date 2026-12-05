@@ -10,6 +10,7 @@ import { OPTIONS } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
 import { refId, toNoonISO } from "@/utils/format";
 import { useAuth } from "@/auth/AuthContext";
+import { POPUP_FIT } from "@/components/common";
 import type { ITask, TaskCategory } from "@/types";
 
 const MAX_SIZE = 20 * 1024 * 1024; // giới hạn của backend (multer)
@@ -129,7 +130,7 @@ export default function TaskForm({
             <Select options={OPTIONS.taskCategory} placeholder="Chọn loại" />
           </Form.Item>
           <Form.Item name="deadline" label="Hạn hoàn thành" rules={[{ required: true, message: "Chọn hạn" }]}>
-            <DatePicker
+            <DatePicker popupAlign={POPUP_FIT}
               format="DD/MM/YYYY"
               style={{ width: "100%" }}
               disabledDate={(d) => !isEdit && d.isBefore(dayjs(), "day")}

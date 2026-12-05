@@ -39,7 +39,7 @@ import {
 import dayjs, { type Dayjs } from "dayjs";
 import { professionalApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { ExpandableText, MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns } from "@/components/common";
+import { ExpandableText, MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns, POPUP_FIT } from "@/components/common";
 import { CASE_PROGRESS, CASE_TYPE, DONE_PROGRESS, OPTIONS } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
 import { DATE_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
@@ -494,7 +494,7 @@ function ProfessionalForm({
         <Row gutter={12}>
           <Col xs={24} sm={8}>
             <Form.Item name="workDate" label="Ngày làm" rules={[{ required: true, message: "Chọn ngày" }]}>
-              <DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} />
+              <DatePicker popupAlign={POPUP_FIT} format="DD/MM/YYYY" style={{ width: "100%" }} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={8}>
@@ -610,7 +610,7 @@ function DeadlineModal({
     >
       <Space direction="vertical" style={{ width: "100%" }}>
         <Text type="secondary">{item?.content}</Text>
-        <DatePicker value={value} onChange={setValue} format="DD/MM/YYYY" style={{ width: "100%" }} />
+        <DatePicker popupAlign={POPUP_FIT} value={value} onChange={setValue} format="DD/MM/YYYY" style={{ width: "100%" }} />
         <Text type="secondary" style={{ fontSize: 12 }}>
           Cán bộ tham gia hồ sơ sẽ nhận thông báo về hạn nộp mới.
         </Text>

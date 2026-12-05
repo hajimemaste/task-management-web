@@ -2751,3 +2751,35 @@ body {
 .icon-btn.logout-btn { color: #ef4444; }
 .icon-btn.logout-btn:hover { color: #ef4444; border-color: color-mix(in srgb, #ef4444 35%, transparent); background: color-mix(in srgb, #ef4444 8%, var(--surface, #fff)); }
 .drawer-logout { margin-top: auto; border-radius: 12px; }
+
+/* ================= Hiệu năng trên điện thoại / iPad (đặc biệt iOS Safari) =================
+   Cuộn giật chủ yếu do phần vẽ: làm mờ nền header, vầng sáng chuyển động vô hạn,
+   nhiều hiệu ứng xuất hiện chạy cùng lúc và bóng đổ lớn. Trên màn cảm ứng / màn nhỏ tắt bớt. */
+html { -webkit-text-size-adjust: 100%; }
+a, button, [role="button"], .ant-btn, .nav-pill, .icon-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+@media (hover: none), (pointer: coarse), (max-width: 1199px) {
+  .app-header {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--bg);
+    transition: none;
+  }
+  .card-hero.ant-card::before,
+  .login-glow {
+    animation: none;
+  }
+  .login-glow { filter: none; }
+
+  /* Chỉ mờ dần cả trang một lần, không trượt từng thẻ */
+  .page-enter > *,
+  .page-enter .ant-row > .ant-col,
+  .anim-fade-up {
+    animation: none;
+  }
+  .page-enter { animation: fadeIn 0.2s ease both; }
+
+  .tick-ring .tick.on { animation: none; }
+
+  :root:not([data-theme="dark"]) .ant-card { box-shadow: 0 1px 2px rgba(76, 29, 149, 0.05), 0 2px 8px rgba(76, 29, 149, 0.04); }
+}

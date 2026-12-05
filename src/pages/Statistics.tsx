@@ -13,7 +13,7 @@ import {
   TeamOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
-import { FilterChips, MonthSwitcher, PageHeader, StatCard, UserAvatar, stackColumns } from "@/components/common";
+import { FilterChips, MonthSwitcher, PageHeader, StatCard, UserAvatar, stackColumns, POPUP_FIT } from "@/components/common";
 import { RankList, TrendChart } from "@/components/charts";
 import ProfileDrawer from "@/components/ProfileDrawer";
 import { useAuth } from "@/auth/AuthContext";
@@ -106,7 +106,7 @@ export default function Statistics() {
           {mode === "year" && (
             <Space.Compact>
               <Button icon={<LeftOutlined />} onClick={() => setYear((y) => y - 1)} />
-              <DatePicker
+              <DatePicker popupAlign={POPUP_FIT}
                 picker="year"
                 value={dayjs().year(year)}
                 allowClear={false}
@@ -120,7 +120,7 @@ export default function Statistics() {
             </Space.Compact>
           )}
           {mode === "range" && (
-            <DatePicker.RangePicker
+            <DatePicker.RangePicker popupAlign={POPUP_FIT}
               value={range}
               allowClear={false}
               format="DD/MM/YYYY"

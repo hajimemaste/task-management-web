@@ -8,6 +8,7 @@ import {
   YAxis,
 } from "recharts";
 import { useId, type ReactNode } from "react";
+import { LITE_MOTION } from "@/components/common";
 import { Empty, theme, Tooltip as AntTooltip } from "antd";
 
 /**
@@ -150,6 +151,7 @@ export const TrendChart = ({
         <YAxis allowDecimals={false} tick={{ fill: t.axis, fontSize: 12 }} axisLine={false} tickLine={false} />
         <Tooltip cursor={{ stroke: t.axis, strokeDasharray: "3 3" }} content={<TooltipBox unit={unit} />} />
         <Area
+          isAnimationActive={!LITE_MOTION}
           type="monotone"
           dataKey="value"
           stroke={color}

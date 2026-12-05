@@ -4,6 +4,7 @@ import { App, Col, DatePicker, Flex, Form, Input, Modal, Row, Select, Spin, Swit
 import { CheckOutlined, FileExcelOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { useAuth } from "@/auth/AuthContext";
+import { POPUP_FIT } from "@/components/common";
 import { exportReport, slugFile, type ExcelColumn, type ExcelReport } from "@/utils/excel";
 
 const { Text } = Typography;
@@ -218,7 +219,7 @@ export default function ExportExcelModal<T>(props: Props<T>) {
                 ) : f.type === "text" ? (
                   <Input allowClear placeholder={f.placeholder} />
                 ) : (
-                  <DatePicker.RangePicker
+                  <DatePicker.RangePicker popupAlign={POPUP_FIT}
                     picker={f.type === "monthRange" ? "month" : "date"}
                     format={f.type === "monthRange" ? "MM/YYYY" : "DD/MM/YYYY"}
                     allowClear={false}

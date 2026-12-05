@@ -38,7 +38,7 @@ import {
 import dayjs, { type Dayjs } from "dayjs";
 import { autopsyApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns } from "@/components/common";
+import { MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns, POPUP_FIT } from "@/components/common";
 import { AUTOPSY_FORM, OPTIONS, PAYMENT_STATUS, TIME_CATEGORY } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
 import { DATE_FMT, MONEY_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
@@ -547,7 +547,7 @@ function AutopsyForm({
         <Row gutter={12}>
           <Col xs={24} sm={8}>
             <Form.Item name="executionDate" label="Ngày khám nghiệm" rules={[{ required: true, message: "Chọn ngày" }]}>
-              <DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} />
+              <DatePicker popupAlign={POPUP_FIT} format="DD/MM/YYYY" style={{ width: "100%" }} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={10}>

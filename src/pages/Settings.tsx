@@ -23,7 +23,7 @@ import { authApi, userApi } from "@/api";
 import { API_TARGET, getErrorMessage } from "@/api/http";
 import { useAuth } from "@/auth/AuthContext";
 import { useThemeMode } from "@/theme/ThemeContext";
-import { MetaTag, PageHeader, UserAvatar } from "@/components/common";
+import { MetaTag, PageHeader, UserAvatar, POPUP_FIT } from "@/components/common";
 import { AchievementCards } from "@/components/ProfileDrawer";
 import {
   AUTOPSY_FORM,
@@ -297,7 +297,7 @@ export default function Settings() {
                     </Col>
                     <Col xs={24} md={12}>
                       <Form.Item name="dateOfBirth" label="Ngày sinh">
-                        <DatePicker format="DD/MM/YYYY" placeholder="Chọn ngày sinh" style={{ width: "100%" }} />
+                        <DatePicker popupAlign={POPUP_FIT} format="DD/MM/YYYY" placeholder="Chọn ngày sinh" style={{ width: "100%" }} />
                       </Form.Item>
                     </Col>
                   </Row>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Card, Col, Empty, Flex, List, Row, Segmented, Skeleton, Tag, Typography } from "antd";
@@ -16,7 +16,7 @@ import { MetaTag, MonthSwitcher, PageHeader, StatCard, UserAvatar } from "@/comp
 import { HBarChart, TrendChart, RankList } from "@/components/charts";
 import { HeroRingCard, SplitBarCard } from "@/components/highlights";
 import { CASE_TYPE, DONE_PROGRESS, NOTIFICATION_TYPE, TASK_CATEGORY, TASK_STATUS } from "@/constants";
-import { fmtDate, fmtMoney, refName } from "@/utils/format";
+import { fmtDate, fmtMoney, refId, refName } from "@/utils/format";
 import { notificationLink } from "@/utils/notification";
 import { useAuth } from "@/auth/AuthContext";
 import type { CaseType, IUserStatistic, TaskCategory, TaskStatus } from "@/types";
@@ -25,7 +25,13 @@ const { Text } = Typography;
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const { user, isAdmin } = useAuth();
+  // Admin / master xem tổng toàn đơn vị; cán bộ chỉ xem hồ sơ, vụ việc mình tham gia
+  const mine = useCallback(
+    <T extends { officers?: unknown[] }>(list: T[]) =>
+      isAdmin || !user ? list : list.filter((i) => (i.officers || []).some((o) => refId(o as never) === user._id)),
+    [isAdmin, user],
+  );
   const [month, setMonth] = useState(dayjs());
   const [rankBy, setRankBy] = useState<"hoso" | "nhiemvu" | "trehan">("hoso");
   const m = month.month() + 1;
@@ -82,7 +88,7 @@ export default function Dashboard() {
     [monthTasks],
   );
 
-  const proItems = useMemo(() => pros.data || [], [pros.data]);
+  const proItems = useMemo(() => mine(pros.data || []), [pros.data, mine]);
   const proDone = proItems.filter((i) => DONE_PROGRESS.includes(i.progress)).length;
   const byCaseType = useMemo(
     () =>
@@ -101,7 +107,7 @@ export default function Dashboard() {
     [proItems],
   );
 
-  const auItems = autopsy.data || [];
+  const auItems = useMemo(() => mine(autopsy.data || []), [autopsy.data, mine]);
   const unpaid = auItems.filter((i) => i.paymentStatus !== "PAID");
   const unpaidAmount = unpaid.reduce((s, i) => s + (i.paymentAmount || 0), 0);
 
@@ -198,7 +204,7 @@ export default function Dashboard() {
         </Col>
         <Col xs={24} lg={12}>
           <HeroRingCard
-            title={`Chuyên môn tháng ${m}`}
+            title={isAdmin ? `Chuyên môn tháng ${m}` : `Chuyên môn của tôi · tháng ${m}`}
             percent={proItems.length ? (proDone / proItems.length) * 100 : 0}
             center={`${proDone} hồ sơ`}
             caption={`trên tổng ${proItems.length}`}
