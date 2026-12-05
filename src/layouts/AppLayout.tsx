@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Alert, Badge, Drawer, Dropdown, Flex, Grid, Tag, Tooltip, Typography } from "antd";
+import { Alert, App, Badge, Button, Drawer, Dropdown, Flex, Grid, Tag, Tooltip, Typography } from "antd";
 import {
   AuditOutlined,
   BarChartOutlined,
@@ -59,6 +59,17 @@ const readCollapsed = () => {
 
 export default function AppLayout() {
   const { user, isAdmin, isMaster, isDev, logout } = useAuth();
+  const { modal } = App.useApp();
+  const confirmLogout = () =>
+    modal.confirm({
+      title: "Đăng xuất?",
+      content: "Bạn sẽ cần đăng nhập lại để tiếp tục sử dụng.",
+      okText: "Đăng xuất",
+      cancelText: "Huỷ",
+      okButtonProps: { danger: true },
+      icon: <LogoutOutlined style={{ color: "#EF4444" }} />,
+      onOk: logout,
+    });
   const { mode, toggle } = useThemeMode();
   const navigate = useNavigate();
   const location = useLocation();
@@ -194,7 +205,7 @@ export default function AppLayout() {
       { type: "divider" as const },
       { key: "logout", icon: <LogoutOutlined />, label: "Đăng xuất", danger: true },
     ],
-    onClick: ({ key }: { key: string }) => (key === "logout" ? logout() : go("/settings")),
+    onClick: ({ key }: { key: string }) => (key === "logout" ? confirmLogout() : go("/settings")),
   };
 
   return (
@@ -278,6 +289,11 @@ export default function AppLayout() {
                   </button>
                 </Badge>
               </Tooltip>
+              <Tooltip title="Đăng xuất">
+                <button type="button" className="icon-btn logout-btn" aria-label="Đăng xuất" onClick={confirmLogout}>
+                  <LogoutOutlined />
+                </button>
+              </Tooltip>
               {!hasSider && (
                 <Dropdown trigger={["click"]} placement="bottomRight" menu={userMenu}>
                   <span className="header-user">
@@ -330,6 +346,19 @@ export default function AppLayout() {
           </div>
         </Flex>
         {renderNav(false)}
+        <Button
+          danger
+          block
+          size="large"
+          icon={<LogoutOutlined />}
+          className="drawer-logout"
+          onClick={() => {
+            setDrawerOpen(false);
+            confirmLogout();
+          }}
+        >
+          Đăng xuất
+        </Button>
       </Drawer>
     </div>
   );
