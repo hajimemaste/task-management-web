@@ -225,17 +225,10 @@ export const WARDS: string[] = [
   "A Lưới 1", "A Lưới 2", "A Lưới 3", "A Lưới 4", "A Lưới 5",
 ];
 
-/** Loại vụ thêm mới (ngoài 20 loại cố định) — màu chung */
-const CUSTOM_CASE_COLOR = "default";
-
 /**
- * Nạp danh mục dùng chung với tab Số liệu CAX (GET /api/cax/catalog — hook useCatalog):
- * thêm loại vụ mới vào CASE_TYPE / OPTIONS.caseType và thay danh sách WARDS.
- * Component cần cập nhật ngay khi danh mục đổi thì gọi useCatalog() để re-render.
+ * Nạp danh sách phường/xã từ máy chủ (GET /api/cax/catalog — hook useCatalog) cho ô "Địa bàn" tab Chuyên môn.
+ * Loại vụ thêm mới ở tab CAX KHÔNG nạp vào CASE_TYPE — tab Chuyên môn chỉ dùng 20 loại cố định.
  */
 export const registerCatalog = (c: ICatalog) => {
-  const map = CASE_TYPE as Record<string, Meta>;
-  for (const t of c.caseTypes) map[t.code] = { label: t.label, color: CUSTOM_CASE_COLOR };
-  OPTIONS.caseType = toOptions(CASE_TYPE);
   if (c.wards.length) WARDS.splice(0, WARDS.length, ...c.wards);
 };

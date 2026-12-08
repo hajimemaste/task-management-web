@@ -78,7 +78,6 @@ export default function Professional() {
 }
 
 function ProfessionalMonth() {
-  useCatalog(); // loại vụ thêm mới ở tab CAX → hiện ngay trong bộ lọc / form
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();

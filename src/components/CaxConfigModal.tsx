@@ -10,7 +10,7 @@ const { Text } = Typography;
 
 /**
  * Cấu hình mẫu của 1 năm: tên, loại vụ (hàng), phường/xã (cột).
- * Thêm mới loại vụ / phường/xã → lưu vào danh mục dùng chung, tab Chuyên môn chọn được ngay.
+ * Thêm mới loại vụ → chỉ dùng trong tab CAX; thêm phường/xã → ô "Địa bàn" tab Chuyên môn cũng có.
  */
 export default function CaxConfigModal({
   open,
@@ -51,7 +51,7 @@ export default function CaxConfigModal({
       catalog.apply(r.catalog);
       setTypes((t) => (t.includes(r.caseType.code) ? t : [...t, r.caseType.code]));
       setNewType("");
-      message.success(r.created ? `Đã thêm loại vụ "${r.caseType.label}" (tab Chuyên môn cũng chọn được)` : `"${r.caseType.label}" đã có — đã tích chọn`);
+      message.success(r.created ? `Đã thêm loại vụ "${r.caseType.label}"` : `"${r.caseType.label}" đã có — đã tích chọn`);
     } catch (e) {
       message.error(getErrorMessage(e, "Không thêm được"));
     } finally {
@@ -130,7 +130,7 @@ export default function CaxConfigModal({
         <Alert
           type="info"
           showIcon
-          message="Loại vụ là các hàng, phường/xã là các cột của file mẫu. Thêm mới ở đây sẽ dùng chung với tab Chuyên môn (chọn loại vụ, ô Địa bàn)."
+          message="Loại vụ là các hàng, phường/xã là các cột của file mẫu. Loại vụ thêm mới chỉ dùng trong tab CAX; phường/xã thêm mới cũng hiện ở ô Địa bàn của tab Chuyên môn."
         />
         <Row gutter={24}>
           <Col xs={24} md={10}>
