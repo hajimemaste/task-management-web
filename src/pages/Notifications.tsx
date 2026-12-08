@@ -34,7 +34,6 @@ export default function Notifications() {
   const q = useQuery({
     queryKey: ["notifications", scope],
     queryFn: scope === "all" ? notificationApi.all : notificationApi.mine,
-    refetchInterval: 60_000,
   });
 
   const rows = useMemo(

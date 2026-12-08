@@ -107,15 +107,8 @@ export default function Tasks({ module = "TM" }: { module?: TaskModule }) {
   // (không tải toàn bộ lịch sử → không chậm dần theo năm)
   const allQuery = useQuery({
     queryKey: ["tasks", module, "year", year],
-    queryFn: async () => {
-      const lists = await Promise.all([
-        taskApi.filter({ module, fromDate: `${year}-01-01`, toDate: `${year}-12-31` }),
-        ...(["ACTIVE", "OVERDUE", "PENDING_APPROVAL"] as const).map((status) => taskApi.filter({ module, status })),
-      ]);
-      const map = new Map<string, ITask>();
-      lists.flat().forEach((t) => map.set(t._id, t));
-      return [...map.values()].sort((a, b) => dayjs(a.deadline).valueOf() - dayjs(b.deadline).valueOf());
-    },
+    // 1 lần gọi: backend gộp sẵn (includeOpen) thay cho 4 lần gọi rồi ghép trên trình duyệt
+    queryFn: () => taskApi.filter({ module, fromDate: `${year}-01-01`, toDate: `${year}-12-31`, includeOpen: true }),
     enabled: isAdmin && scope === "all",
   });
   const source = useMemo(() => (scope === "month" ? monthQuery.data : allQuery.data) || [], [scope, monthQuery.data, allQuery.data]);

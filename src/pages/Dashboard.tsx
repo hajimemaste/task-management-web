@@ -1,6 +1,6 @@
 import { useMemo, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Card, Col, Empty, Flex, List, Row, Segmented, Skeleton, Tag, Typography } from "antd";
 import {
   BellOutlined,
@@ -37,19 +37,48 @@ export default function Dashboard() {
   const m = month.month() + 1;
   const y = month.year();
 
-  const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: statsApi.dashboard });
-  const stats = useQuery({ queryKey: ["statistics", m, y], queryFn: () => statsApi.full(m, y) });
+  // 1 lần gọi API gộp → tách vào cache của từng phần (trang Chuyên môn, Pháp y, Nhiệm vụ… dùng lại, không gọi lại).
+  // Các truy vấn bên dưới chỉ đọc cache; chỉ tự gọi API riêng khi API gộp lỗi.
+  const qc = useQueryClient();
+  const scope = isAdmin ? "admin" : "mine";
+  const bundle = useQuery({
+    queryKey: ["dashboard", "bundle", m, y, scope],
+    queryFn: async () => {
+      const b = await statsApi.dashboardBundle(m, y, scope);
+      qc.setQueryData(["dashboard"], b.dashboard);
+      qc.setQueryData(["statistics", m, y], b.statistics);
+      qc.setQueryData(["tasks", scope, m, y], b.tasks);
+      qc.setQueryData(["professional", "items", m, y], b.professional);
+      qc.setQueryData(["autopsy", "items", m, y], b.autopsy);
+      if (b.pendingUsers) qc.setQueryData(["users", "pending"], b.pendingUsers);
+      return true;
+    },
+  });
+  const fallback = bundle.isError;
+  const waiting = bundle.isLoading;
+
+  const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: statsApi.dashboard, enabled: fallback });
+  const stats = useQuery({ queryKey: ["statistics", m, y], queryFn: () => statsApi.full(m, y), enabled: fallback });
   // Backend trả số liệu theo quyền: admin = toàn hệ thống, cán bộ = nhiệm vụ của mình
   const tasks = useQuery({
-    queryKey: ["tasks", isAdmin ? "admin" : "mine", m, y],
+    queryKey: ["tasks", scope, m, y],
     queryFn: () => (isAdmin ? taskApi.all(m, y) : taskApi.mine(m, y)),
+    enabled: fallback,
   });
-  const pros = useQuery({ queryKey: ["professional", "items", m, y], queryFn: () => professionalApi.filter({ month: m, year: y }) });
-  const autopsy = useQuery({ queryKey: ["autopsy", "items", m, y], queryFn: () => autopsyApi.filter({ month: m, year: y }) });
+  const pros = useQuery({
+    queryKey: ["professional", "items", m, y],
+    queryFn: () => professionalApi.filter({ month: m, year: y }),
+    enabled: fallback,
+  });
+  const autopsy = useQuery({
+    queryKey: ["autopsy", "items", m, y],
+    queryFn: () => autopsyApi.filter({ month: m, year: y }),
+    enabled: fallback,
+  });
   const pendingUsers = useQuery({
     queryKey: ["users", "pending"],
     queryFn: () => userApi.byStatus("pending"),
-    enabled: isAdmin,
+    enabled: isAdmin && fallback,
   });
 
   const d = dashboard.data;
@@ -134,7 +163,7 @@ export default function Dashboard() {
 
   const myStat = useMemo(() => (stats.data?.result || []).find((r) => r.userId === user?._id), [stats.data, user]);
 
-  const loadingTop = dashboard.isLoading;
+  const loadingTop = (!dashboard.data && (waiting || dashboard.isLoading));
 
   return (
     <>
@@ -235,23 +264,23 @@ export default function Dashboard() {
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} xl={14}>
           <Card title="Nhiệm vụ tạo mới gần đây" extra={<Text type="secondary">theo ngày tạo</Text>}>
-            {dashboard.isLoading ? <Skeleton active /> : <TrendChart data={trend} unit="nhiệm vụ" color="#2a78d6" />}
+            {(!dashboard.data && (waiting || dashboard.isLoading)) ? <Skeleton active /> : <TrendChart data={trend} unit="nhiệm vụ" color="#2a78d6" />}
           </Card>
         </Col>
         <Col xs={24} xl={10}>
           <Card title={`Nhiệm vụ tháng ${m} theo trạng thái`}>
-            {tasks.isLoading ? <Skeleton active /> : <HBarChart data={byStatus} unit="nhiệm vụ" />}
+            {(!tasks.data && (waiting || tasks.isLoading)) ? <Skeleton active /> : <HBarChart data={byStatus} unit="nhiệm vụ" />}
           </Card>
         </Col>
 
         <Col xs={24} xl={12}>
           <Card title={`Nhiệm vụ tháng ${m} theo loại công tác`}>
-            {tasks.isLoading ? <Skeleton active /> : <HBarChart data={byCategory} unit="nhiệm vụ" color="#6250d6" />}
+            {(!tasks.data && (waiting || tasks.isLoading)) ? <Skeleton active /> : <HBarChart data={byCategory} unit="nhiệm vụ" color="#6250d6" />}
           </Card>
         </Col>
         <Col xs={24} xl={12}>
           <Card title={`Chuyên môn tháng ${m} theo loại vụ`}>
-            {pros.isLoading ? <Skeleton active /> : <HBarChart data={byCaseType} unit="hồ sơ" color="#1baf7a" />}
+            {(!pros.data && (waiting || pros.isLoading)) ? <Skeleton active /> : <HBarChart data={byCaseType} unit="hồ sơ" color="#1baf7a" />}
           </Card>
         </Col>
 
@@ -261,7 +290,7 @@ export default function Dashboard() {
             extra={<Typography.Link onClick={() => navigate("/tasks?status=PENDING_APPROVAL")}>Xem tất cả</Typography.Link>}
           >
             <List
-              loading={dashboard.isLoading}
+              loading={(!dashboard.data && (waiting || dashboard.isLoading))}
               dataSource={(d?.pendingApprovalTasks || []).slice(0, 6)}
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có nhiệm vụ chờ duyệt" /> }}
               renderItem={(t) => (
@@ -283,7 +312,7 @@ export default function Dashboard() {
         <Col xs={24} xl={12}>
           <Card title="Nhiệm vụ gấp" extra={<Typography.Link onClick={() => navigate("/tasks")}>Xem tất cả</Typography.Link>}>
             <List
-              loading={dashboard.isLoading}
+              loading={(!dashboard.data && (waiting || dashboard.isLoading))}
               dataSource={d?.urgentTasks || []}
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có nhiệm vụ gấp" /> }}
               renderItem={(t) => {
@@ -311,7 +340,7 @@ export default function Dashboard() {
         <Col xs={24} xl={10}>
           <Card title="Hồ sơ sắp / đã quá hạn nộp" extra={<Typography.Link onClick={() => navigate("/professional")}>Mở hồ sơ</Typography.Link>}>
             <List
-              loading={pros.isLoading}
+              loading={(!pros.data && (waiting || pros.isLoading))}
               dataSource={proDeadlines}
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có hồ sơ đang chờ có hạn nộp" /> }}
               renderItem={(i) => {
@@ -357,7 +386,7 @@ export default function Dashboard() {
             }
             styles={{ body: { padding: 0 } }}
           >
-            {stats.isLoading ? (
+            {(!stats.data && (waiting || stats.isLoading)) ? (
               <Skeleton active paragraph={{ rows: 5 }} style={{ padding: 20 }} />
             ) : (
               <div style={{ padding: "8px 8px 12px" }}>
@@ -378,7 +407,7 @@ export default function Dashboard() {
           </Card>
           ) : (
             <Card title={`Kết quả của tôi — tháng ${m}/${y}`}>
-              {stats.isLoading ? (
+              {(!stats.data && (waiting || stats.isLoading)) ? (
                 <Skeleton active paragraph={{ rows: 3 }} />
               ) : (
                 <Row gutter={[12, 12]}>
@@ -418,7 +447,7 @@ export default function Dashboard() {
             extra={<Typography.Link onClick={() => navigate("/notifications")}>Xem tất cả</Typography.Link>}
           >
             <List
-              loading={dashboard.isLoading}
+              loading={(!dashboard.data && (waiting || dashboard.isLoading))}
               dataSource={(d?.notifications || []).slice(0, 6)}
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có thông báo" /> }}
               renderItem={(n) => (

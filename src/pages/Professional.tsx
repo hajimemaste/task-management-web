@@ -52,7 +52,7 @@ import { useCatalog } from "@/hooks/useCatalog";
 import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
 import { professionalColumns, recordNames } from "@/utils/reportColumns";
 import ExportExcelModal, { dayFilter, monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
-import { fmtDate, refId, toNoonISO } from "@/utils/format";
+import { fmtDate, matches, refId, toNoonISO } from "@/utils/format";
 import { useAuth } from "@/auth/AuthContext";
 import CaseDetailDrawer, { textOr, type DetailRow } from "@/components/CaseDetailDrawer";
 import type { IProfessionalItem, Procedure } from "@/types";
@@ -121,18 +121,26 @@ function ProfessionalMonth() {
   const wide = !!Grid.useBreakpoint().xl;
   const monthCase = months.data?.find((c) => c.caseMonth === m && c.caseYear === y);
 
-  const filters = { month: m, year: y, keyword: debounced || undefined, caseTypes, progressList, officerIds, hasImages };
-  const items = useQuery({
-    queryKey: ["professional", "items", m, y, filters],
-    queryFn: () => professionalApi.filter(filters),
-  });
-  // Số liệu tổng của tháng (không phụ thuộc bộ lọc)
+  // Tải cả tháng 1 lần (vài chục dòng) rồi lọc ngay trên trình duyệt — đổi bộ lọc không gọi lại API
   const monthAll = useQuery({
     queryKey: ["professional", "items", m, y],
     queryFn: () => professionalApi.filter({ month: m, year: y }),
   });
 
-  const rows = useMemo(() => [...(items.data || [])].sort((a, b) => dayjs(b.workDate).valueOf() - dayjs(a.workDate).valueOf()), [items.data]);
+  const rows = useMemo(
+    () =>
+      (monthAll.data || [])
+        .filter(
+          (i) =>
+            matches(debounced, i.content, i.traces, i.unit) &&
+            (!caseTypes.length || caseTypes.includes(i.caseType)) &&
+            (!progressList.length || progressList.includes(i.progress)) &&
+            (!officerIds.length || (i.officers || []).some((o) => officerIds.includes(o._id))) &&
+            (hasImages === undefined || !!i.hasImages === hasImages),
+        )
+        .sort((a, b) => dayjs(b.workDate).valueOf() - dayjs(a.workDate).valueOf()),
+    [monthAll.data, debounced, caseTypes, progressList, officerIds, hasImages],
+  );
 
   const summary = useMemo(() => {
     const all = monthAll.data || [];
@@ -291,7 +299,7 @@ function ProfessionalMonth() {
 
         <Table<IProfessionalItem> className="table-stack"
           rowKey="_id"
-          loading={items.isLoading}
+          loading={monthAll.isLoading}
           dataSource={rows}
           scroll={{ x: 3060 }}
           sticky={wide ? { offsetHeader: 72, offsetScroll: 0 } : undefined}

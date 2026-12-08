@@ -91,7 +91,7 @@ export default function AppLayout() {
   const pending = useQuery({
     queryKey: ["users", "pending"],
     queryFn: () => userApi.byStatus("pending"),
-    refetchInterval: 60_000,
+    refetchInterval: 5 * 60_000, // tài khoản đăng ký mới hiếm khi có, hỏi 5 phút/lần là đủ
     enabled: isAdmin,
   });
   const pendingCount = pending.data?.length || 0;

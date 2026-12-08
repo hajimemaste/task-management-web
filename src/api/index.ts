@@ -7,12 +7,14 @@ import type {
   ICaxReport,
   IAutopsyItem,
   IDashboard,
+  IDashboardBundle,
   IDropboxEntry,
   IDropboxFileWithUrl,
   IMonthlyCase,
   INotification,
   IProfessionalItem,
   IStatistics,
+  IStatPoint,
   ITask,
   ITaskPayload,
   TaskModule,
@@ -67,15 +69,8 @@ export const userApi = {
     http.get<Wrapped<IStatisticsSummary>>("/api/user/my-completed").then((r) => r.data),
 
   /** Backend ẩn tài khoản bị khoá khi không truyền status → gọi 2 lần để lấy đủ */
-  allAccounts: async () => {
-    const [rest, disabled] = await Promise.all([
-      http.get<Wrapped<IUser[]>>("/api/auth/admin/users").then((r) => r.data),
-      http
-        .get<Wrapped<IUser[]>>("/api/auth/admin/users", { params: { status: "disabled" } })
-        .then((r) => r.data),
-    ]);
-    return [...rest, ...disabled];
-  },
+  /** Mọi tài khoản kể cả đã khoá — 1 lần gọi (status=all) */
+  allAccounts: () => http.get<Wrapped<IUser[]>>("/api/auth/admin/users", { params: { status: "all" } }).then((r) => r.data),
   byStatus: (status?: AccountStatus) =>
     http
       .get<Wrapped<IUser[]>>("/api/auth/admin/users", { params: { status } })
@@ -104,6 +99,17 @@ export const statsApi = {
     http.get<IStatistics & { success: boolean }>("/api/user/statistics", {
       params: { month, year },
     }),
+  /** Nhiều tháng trong 1 lần gọi: from/to dạng YYYY-MM */
+  months: (from: string, to: string) =>
+    http.get<{ points: IStatPoint[] }>("/api/user/statistics/period", { params: { mode: "months", from, to } }),
+  /** Khoảng ngày (YYYY-MM-DD): tổng + từng tháng cắt theo khoảng */
+  range: (from: string, to: string) =>
+    http.get<{ total: IStatistics; points: IStatPoint[] }>("/api/user/statistics/period", { params: { mode: "range", from, to } }),
+  /** Trang Tổng quan: 6 API gộp thành 1 */
+  dashboardBundle: (month: number, year: number, scope: "admin" | "mine") =>
+    http
+      .get<Wrapped<IDashboardBundle>>("/api/user/dashboard/bundle", { params: { month, year, scope } })
+      .then((r) => r.data),
 };
 
 // ================= TASKS =================
@@ -124,7 +130,12 @@ export const taskApi = {
     fromDate?: string;
     toDate?: string;
     module?: TaskModule;
+    /** Kèm mọi việc chưa xong ngoài khoảng ngày */
+    includeOpen?: boolean;
   }) => http.get<Wrapped<ITask[]>>("/api/tasks/filter", { params }).then((r) => r.data),
+  /** Tên nhiệm vụ theo thư mục đính kèm (nhẹ) */
+  attachmentTitles: () =>
+    http.get<Wrapped<{ _id: string; title: string; attachments?: string }[]>>("/api/tasks/attachment-titles").then((r) => r.data),
   detail: (id: string) => http.get<Wrapped<ITask>>(`/api/tasks/${id}`).then((r) => r.data),
   create: (payload: ITaskPayload) =>
     http.post<Wrapped<ITask>>("/api/tasks", payload).then((r) => r.data),

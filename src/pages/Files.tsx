@@ -61,7 +61,8 @@ export default function Files() {
     staleTime: 5 * 60_000,
   });
   // Gắn tên nhiệm vụ cho thư mục /tasks/...
-  const tasks = useQuery({ queryKey: ["tasks", "all"], queryFn: () => taskApi.filter({}), staleTime: 60_000 });
+  // Chỉ cần tên nhiệm vụ theo thư mục → API rút gọn (không tải toàn bộ nhiệm vụ)
+  const tasks = useQuery({ queryKey: ["tasks", "attachment-titles"], queryFn: taskApi.attachmentTitles, staleTime: 5 * 60_000 });
   const taskByFolder = useMemo(() => {
     const m = new Map<string, string>();
     (tasks.data || []).forEach((t) => t.attachments && m.set(t.attachments.toLowerCase(), t.title));

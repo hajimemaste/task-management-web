@@ -1,10 +1,8 @@
 import { useMemo } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import dayjs, { type Dayjs } from "dayjs";
-import { professionalApi, statsApi, taskApi } from "@/api";
-import { DONE_PROGRESS } from "@/constants";
-import { refId } from "@/utils/format";
-import type { IProfessionalItem, IStatistics, ITask, IUserStatistic } from "@/types";
+import { statsApi } from "@/api";
+import type { IStatistics, IUserStatistic } from "@/types";
 
 export type StatPeriod =
   | { mode: "month"; month: Dayjs }
@@ -51,75 +49,11 @@ export const mergeStats = (list: IStatistics[]): IStatistics => {
   return { totalHs, totalTask, result: [...users.values()] };
 };
 
-const day = (v?: string | null) => (v ? dayjs(v).startOf("day") : null);
-
 /**
- * Tính thống kê trong khoảng ngày [from, to] — cùng quy tắc với API /user/statistics:
- * - Hồ sơ: theo ngày làm; hoàn thành = tiến độ khác "Đang chờ";
- *   trễ = đang chờ mà quá hạn nộp, hoặc hoàn thành sau hạn nộp
- * - Tham mưu: theo hạn hoàn thành; trễ = chưa xong mà quá hạn, hoặc xong sau hạn
- */
-export const computeStats = (
-  users: IUserStatistic[],
-  items: IProfessionalItem[],
-  tasks: ITask[],
-  from: Dayjs,
-  to: Dayjs,
-): IStatistics => {
-  const today = dayjs().startOf("day");
-  const start = from.startOf("day");
-  const end = to.endOf("day");
-  const inRange = (v?: string | null) => !!v && !dayjs(v).isBefore(start) && !dayjs(v).isAfter(end);
-
-  const map = new Map<string, IUserStatistic>(
-    users.map((u) => [u.userId, { ...u, tongQuan: { thamGiaVuViec: 0, tongHoSo: 0, hoanThanhHoSo: 0, thamMuuVanBan: 0, giamDinh: 0, treHan: 0 } }]),
-  );
-  let totalHs = 0;
-  let totalTask = 0;
-
-  items
-    .filter((i) => inRange(i.workDate))
-    .forEach((i) => {
-      if (DONE_PROGRESS.includes(i.progress)) totalHs++;
-      const deadline = day(i.submissionDeadline);
-      const completed = day(i.completedAt);
-      const late =
-        (i.progress === "PENDING" && !!deadline && deadline.isBefore(today)) ||
-        (!!completed && !!deadline && completed.isAfter(deadline));
-      (i.officers || []).forEach((o) => {
-        const u = map.get(refId(o));
-        if (!u) return;
-        u.tongQuan.thamGiaVuViec++;
-        u.tongQuan.tongHoSo++;
-        if (i.progress !== "PENDING") u.tongQuan.hoanThanhHoSo++;
-        if (late) u.tongQuan.treHan++;
-      });
-    });
-
-  tasks.forEach((t) => {
-    if (t.status === "COMPLETED" && inRange(t.completedAt)) totalTask++;
-    if (!inRange(t.deadline)) return;
-    const deadline = day(t.deadline)!;
-    const completed = day(t.completedAt);
-    const done = t.status === "COMPLETED";
-    const late = (!done && dayjs(t.deadline).isBefore(today)) || (done && !!completed && completed.isAfter(deadline));
-    t.assignments.forEach((a) => {
-      const u = map.get(refId(a.userId));
-      if (!u) return;
-      if (done && t.module === "GD") u.tongQuan.giamDinh = (u.tongQuan.giamDinh || 0) + 1;
-      else if (done) u.tongQuan.thamMuuVanBan++;
-      if (late) u.tongQuan.treHan++;
-    });
-  });
-
-  return { totalHs, totalTask, result: [...map.values()] };
-};
-
-/**
- * Thống kê theo kỳ:
- * - Tháng: API của backend (khớp số liệu với app) + 6 tháng gần nhất cho biểu đồ diễn biến
- * - Năm: cộng 12 tháng từ API backend
- * - Khoảng ngày: tính trên trình duyệt từ hồ sơ & nhiệm vụ (chính xác tới từng ngày)
+ * Thống kê theo kỳ — mỗi kỳ chỉ 1 lần gọi API (backend tính sẵn, cùng quy tắc với /user/statistics):
+ * - Tháng: 6 tháng gần nhất (biểu đồ diễn biến), số liệu = tháng cuối
+ * - Năm: các tháng của năm (tới tháng hiện tại), cộng dồn
+ * - Khoảng ngày: backend tính theo ngày làm / hạn hoàn thành, chính xác tới từng ngày
  */
 export const useStatistics = (period: StatPeriod) => {
   const apiMonths = useMemo(() => {
@@ -132,63 +66,42 @@ export const useStatistics = (period: StatPeriod) => {
     return [];
   }, [period]);
 
-  const monthly = useQueries({
-    queries: apiMonths.map((d) => ({
-      queryKey: ["statistics", d.month() + 1, d.year()],
-      queryFn: () => statsApi.full(d.month() + 1, d.year()),
-      staleTime: 60_000,
-    })),
-  });
-
-  // ----- Khoảng ngày -----
   const isRange = period.mode === "range";
-  const rangeMonths = useMemo(() => (period.mode === "range" ? monthsBetween(period.from, period.to) : []), [period]);
-  const usersQ = useQuery({
-    queryKey: ["statistics", dayjs().month() + 1, dayjs().year()],
-    queryFn: () => statsApi.full(dayjs().month() + 1, dayjs().year()),
-    enabled: isRange,
-    staleTime: 60_000,
+  const from = apiMonths[0]?.format("YYYY-MM");
+  const to = apiMonths[apiMonths.length - 1]?.format("YYYY-MM");
+  const monthsQ = useQuery({
+    queryKey: ["statistics", "months", from, to],
+    queryFn: () => statsApi.months(from!, to!),
+    enabled: !isRange && !!from,
   });
-  const itemsQ = useQueries({
-    queries: rangeMonths.map((d) => ({
-      queryKey: ["professional", "items", d.month() + 1, d.year()],
-      queryFn: () => professionalApi.filter({ month: d.month() + 1, year: d.year() }),
-      staleTime: 60_000,
-    })),
+
+  const rFrom = period.mode === "range" ? period.from.format("YYYY-MM-DD") : "";
+  const rTo = period.mode === "range" ? period.to.format("YYYY-MM-DD") : "";
+  const rangeQ = useQuery({
+    queryKey: ["statistics", "range", rFrom, rTo],
+    queryFn: () => statsApi.range(rFrom, rTo),
+    enabled: isRange && !!rFrom,
   });
-  const tasksQ = useQuery({ queryKey: ["tasks", "all"], queryFn: () => taskApi.filter({}), enabled: isRange, staleTime: 60_000 });
 
-  const loading = isRange
-    ? usersQ.isLoading || tasksQ.isLoading || itemsQ.some((q) => q.isLoading)
-    : monthly.some((q) => q.isLoading);
-  const error = isRange ? usersQ.isError || tasksQ.isError || itemsQ.some((q) => q.isError) : monthly.some((q) => q.isError);
-
-  // Gom mảng kết quả để useMemo chỉ chạy lại khi dữ liệu đổi
-  const monthlyData = monthly.map((q) => q.data);
-  const itemsData = itemsQ.map((q) => q.data);
-  const monthlyKey = monthly.map((q) => q.dataUpdatedAt).join();
-  const itemsKey = itemsQ.map((q) => q.dataUpdatedAt).join();
+  const q = isRange ? rangeQ : monthsQ;
+  const loading = q.isLoading;
+  const error = q.isError;
 
   return useMemo(() => {
+    const label = (key: string) => {
+      const d = dayjs(`${key}-01`);
+      return period.mode === "year" ? `T${d.month() + 1}` : d.format("MM/YY");
+    };
     if (period.mode !== "range") {
-      const points: MonthlyPoint[] = apiMonths.map((d, i) => ({
-        key: d.format("YYYY-MM"),
-        label: period.mode === "year" ? `T${d.month() + 1}` : d.format("MM/YY"),
-        stats: monthlyData[i] || EMPTY,
-      }));
+      const byKey = new Map((monthsQ.data?.points || []).map((p) => [p.key, p.stats]));
+      const points: MonthlyPoint[] = apiMonths.map((d) => {
+        const key = d.format("YYYY-MM");
+        return { key, label: label(key), stats: byKey.get(key) || EMPTY };
+      });
       const data = period.mode === "month" ? points[points.length - 1]?.stats || EMPTY : mergeStats(points.map((p) => p.stats));
       return { data, points, loading, error };
     }
-    const users = usersQ.data?.result || [];
-    const items = itemsData.flatMap((d) => d || []);
-    const tasks = tasksQ.data || [];
-    const data = computeStats(users, items, tasks, period.from, period.to);
-    const points: MonthlyPoint[] = rangeMonths.map((d) => {
-      const a = d.isBefore(period.from) ? period.from : d.startOf("month");
-      const b = d.endOf("month").isAfter(period.to) ? period.to : d.endOf("month");
-      return { key: d.format("YYYY-MM"), label: d.format("MM/YY"), stats: computeStats(users, items, tasks, a, b) };
-    });
-    return { data, points, loading, error };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, apiMonths, rangeMonths, monthlyKey, itemsKey, usersQ.data, tasksQ.data, loading, error]);
+    const points: MonthlyPoint[] = (rangeQ.data?.points || []).map((p) => ({ key: p.key, label: label(p.key), stats: p.stats }));
+    return { data: rangeQ.data?.total || EMPTY, points, loading, error };
+  }, [period, apiMonths, monthsQ.data, rangeQ.data, loading, error]);
 };

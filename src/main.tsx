@@ -15,7 +15,8 @@ dayjs.extend(isBetween);
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 15_000 },
+    // Dữ liệu được làm mới qua socket + sau mỗi thao tác → giữ 1 phút, chuyển tab không gọi lại API
+    queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 60_000 },
   },
 });
 

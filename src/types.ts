@@ -267,6 +267,24 @@ export interface IStatistics {
   result: IUserStatistic[];
 }
 
+/** Một điểm thống kê theo tháng (key = YYYY-MM) */
+export interface IStatPoint {
+  key: string;
+  stats: IStatistics;
+}
+
+/** Trang Tổng quan: kết quả gộp của 6 API */
+export interface IDashboardBundle {
+  month: number;
+  year: number;
+  dashboard: IDashboard;
+  statistics: IStatistics & { success: boolean };
+  tasks: ITask[];
+  professional: IProfessionalItem[];
+  autopsy: IAutopsyItem[];
+  pendingUsers: IUser[] | null;
+}
+
 export interface IDashboard {
   user: { name: string; role: string };
   todayTasks: number;

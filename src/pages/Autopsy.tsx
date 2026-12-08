@@ -50,7 +50,7 @@ import { useActiveUsers } from "@/hooks/useUsers";
 import { useArchive } from "@/hooks/useArchive";
 import { autopsyColumns, splitNames } from "@/utils/reportColumns";
 import ExportExcelModal, { dayFilter, monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
-import { fmtDate, fmtMoney, toNoonISO } from "@/utils/format";
+import { fmtDate, fmtMoney, matches, toNoonISO } from "@/utils/format";
 import { useAuth } from "@/auth/AuthContext";
 import CaseDetailDrawer, { textOr, type DetailRow } from "@/components/CaseDetailDrawer";
 import type { IAutopsyItem, IPaymentDocs } from "@/types";
@@ -122,8 +122,7 @@ function AutopsyMonth() {
   const canEdit = (i: IAutopsyItem) => !locked || !docsComplete(i);
   const monthCase = months.data?.find((c) => c.caseMonth === m && c.caseYear === y);
 
-  const filters = { month: m, year: y, keyword: debounced || undefined, form, timeCategory, officerIds };
-  const items = useQuery({ queryKey: ["autopsy", "items", m, y, filters], queryFn: () => autopsyApi.filter(filters) });
+  // Tải cả tháng 1 lần rồi lọc ngay trên trình duyệt — đổi bộ lọc không gọi lại API
   const monthAll = useQuery({ queryKey: ["autopsy", "items", m, y], queryFn: () => autopsyApi.filter({ month: m, year: y }) });
 
   /** Lọc thêm trên trình duyệt: đơn vị phối hợp, hồ sơ thanh toán đủ/thiếu */
@@ -133,10 +132,17 @@ function AutopsyMonth() {
 
   const rows = useMemo(
     () =>
-      (items.data || [])
-        .filter((i) => matchExtra(i, coordUnits, docsFilter))
+      (monthAll.data || [])
+        .filter(
+          (i) =>
+            matches(debounced, i.corpseName, i.summary, i.unit) &&
+            (!form.length || form.includes(i.form)) &&
+            (!timeCategory.length || timeCategory.includes(i.timeCategory)) &&
+            (!officerIds.length || (i.officers || []).some((o) => officerIds.includes(o._id))) &&
+            matchExtra(i, coordUnits, docsFilter),
+        )
         .sort((a, b) => dayjs(b.executionDate).valueOf() - dayjs(a.executionDate).valueOf()),
-    [items.data, coordUnits, docsFilter],
+    [monthAll.data, debounced, form, timeCategory, officerIds, coordUnits, docsFilter],
   );
 
   // ===== Tổng hợp của tháng =====
@@ -360,7 +366,7 @@ function AutopsyMonth() {
 
                   <Table<IAutopsyItem> className="table-stack"
                     rowKey="_id"
-                    loading={items.isLoading}
+                    loading={monthAll.isLoading}
                     dataSource={rows}
                     scroll={{ x: 1770 }}
                     sticky={wide ? { offsetHeader: 72, offsetScroll: 0 } : undefined}
