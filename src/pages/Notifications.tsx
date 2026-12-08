@@ -12,6 +12,7 @@ import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
 import { fmtDateTime, matches } from "@/utils/format";
 import { notificationLink } from "@/utils/notification";
 import { useAuth } from "@/auth/AuthContext";
+import { UNREAD_KEY, useUnreadCount } from "@/hooks/useRealtime";
 import type { INotification } from "@/types";
 
 const { Text } = Typography;
@@ -61,7 +62,21 @@ export default function Notifications() {
     if (link) navigate(link);
   };
 
-  const unreadMine = scope === "mine" ? rows.filter((n) => !n.isRead) : [];
+  const { data: unreadTotal = 0 } = useUnreadCount();
+  const [markingAll, setMarkingAll] = useState(false);
+  const markAllRead = async () => {
+    setMarkingAll(true);
+    try {
+      await notificationApi.markAllRead();
+      qc.setQueryData(UNREAD_KEY, 0);
+      qc.invalidateQueries({ queryKey: ["notifications"] });
+      message.success("Đã đánh dấu tất cả thông báo là đã đọc");
+    } catch (e) {
+      message.error(getErrorMessage(e));
+    } finally {
+      setMarkingAll(false);
+    }
+  };
 
   return (
     <>
@@ -74,9 +89,9 @@ export default function Notifications() {
         }
         extra={
           <>
-            {unreadMine.length > 0 && (
-              <Button icon={<CheckOutlined />} onClick={() => markRead(unreadMine.map((n) => n._id))}>
-                Đánh dấu đã đọc ({unreadMine.length})
+            {unreadTotal > 0 && (
+              <Button icon={<CheckOutlined />} loading={markingAll} onClick={markAllRead}>
+                Đánh dấu tất cả đã đọc ({unreadTotal > 99 ? "99+" : unreadTotal})
               </Button>
             )}
             <Button icon={<ReloadOutlined />} onClick={() => q.refetch()} loading={q.isFetching}>

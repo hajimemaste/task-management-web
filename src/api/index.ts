@@ -266,6 +266,7 @@ export const notificationApi = {
   mine: () => http.get<INotification[]>("/api/notifications"),
   unreadCount: () => http.get<{ count: number }>("/api/notifications/unread-count"),
   markRead: (id: string) => http.patch(`/api/notifications/${id}/read`),
+  markAllRead: () => http.patch<{ success: boolean; updated: number }>("/api/notifications/read-all"),
 };
 
 // ================= DROPBOX =================

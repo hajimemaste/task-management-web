@@ -85,7 +85,7 @@ export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const { unread, setUnread } = useRealtime(user?._id);
+  const { unread } = useRealtime(user?._id);
 
   // Số tài khoản chờ duyệt hiển thị cạnh menu
   const pending = useQuery({
@@ -286,10 +286,7 @@ export default function AppLayout() {
                     type="button"
                     className="icon-btn"
                     aria-label="Thông báo"
-                    onClick={() => {
-                      setUnread(0); // giống app: mở danh sách thông báo thì xoá huy hiệu
-                      navigate("/notifications");
-                    }}
+                    onClick={() => navigate("/notifications")}
                   >
                     <BellOutlined />
                   </button>

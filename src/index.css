@@ -2955,3 +2955,13 @@ a, button, [role="button"], .ant-btn, .nav-pill, .icon-btn { touch-action: manip
 .cax-kt-group .ant-checkbox-wrapper-checked { color: #c0392b; }
 :root[data-theme="dark"] .cax-kt-group .ant-checkbox-wrapper-checked { color: #ff8a80; }
 .cax-kt-sample { color: #c0392b; font-weight: 600; }
+
+/* CAX: tháng đang xem trên dải "Đã tải lên" */
+.ant-tag.cax-month-on {
+  background: var(--primary-grad);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 0 0 2px rgba(108, 59, 234, 0.25);
+}
+.ant-tag.cax-month-on .anticon { color: #fff; }

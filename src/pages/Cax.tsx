@@ -417,6 +417,8 @@ export default function Cax() {
               <Tooltip key={m} title={tip}>
                 <Tag
                   color={mm ? "green" : "default"}
+                  className={m - 1 >= opt.from && m - 1 <= opt.to ? "cax-month-on" : undefined}
+                  aria-current={m - 1 >= opt.from && m - 1 <= opt.to ? "true" : undefined}
                   style={{ cursor: "pointer", marginInlineEnd: 0 }}
                   onClick={() => !editing && setPeriod(`m${m - 1}`)}
                 >
