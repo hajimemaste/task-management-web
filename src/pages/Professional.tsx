@@ -293,7 +293,7 @@ function ProfessionalMonth() {
           rowKey="_id"
           loading={items.isLoading}
           dataSource={rows}
-          scroll={{ x: 2230 }}
+          scroll={{ x: 3060 }}
           sticky={wide ? { offsetHeader: 72, offsetScroll: 0 } : undefined}
           pagination={{ pageSize: 15, showTotal: (t) => `${t} hồ sơ`, hideOnSinglePage: true }}
           rowClassName={(i) => "row-click" + (deadlineInfo(i)?.late && !deadlineInfo(i)?.done ? " row-overdue" : "")}
@@ -307,34 +307,20 @@ function ProfessionalMonth() {
           })}
           columns={stackColumns([
             {
-              title: "Ngày",
+              title: "Ngày làm",
               dataIndex: "workDate",
-              width: 112,
+              width: 108,
               fixed: "left",
               className: "nowrap",
-              render: (v: string, i) => (
-                <div>
-                  <div>{fmtDate(v)}</div>
-                  {i.involvement && (
-                    <Text type={i.involvement === "DIRECT" ? undefined : "secondary"} style={{ fontSize: 12 }}>
-                      {CASE_INVOLVEMENT[i.involvement]?.label}
-                    </Text>
-                  )}
-                </div>
-              ),
+              render: (v: string) => fmtDate(v),
             },
             {
-              title: "Nội dung",
-              dataIndex: "content",
-              width: 320,
-              render: (v: string, i) => (
-                <div>
-                  <ExpandableText text={v} lines={2} className="cell-content" />
-                  {i.note && <Text type="secondary" style={{ fontSize: 12 }}>Ghi chú: {i.note}</Text>}
-                </div>
-              ),
+              title: "Hỗ trợ / Trực tiếp",
+              dataIndex: "involvement",
+              width: 140,
+              render: (v: IProfessionalItem["involvement"]) => (v ? CASE_INVOLVEMENT[v]?.label : <Text type="secondary">—</Text>),
             },
-            { title: "Dấu vết", dataIndex: "traces", width: 220, render: (v: string) => <ExpandableText text={v} lines={2} /> },
+            { title: "Đơn vị", dataIndex: "unit", width: 170, render: (v: string) => <ExpandableText text={v} lines={2} /> },
             {
               title: "Loại vụ",
               dataIndex: "caseType",
@@ -342,8 +328,9 @@ function ProfessionalMonth() {
               className: "wrap-tags",
               render: (v) => <MetaTag meta={CASE_TYPE[v as keyof typeof CASE_TYPE]} />,
             },
+            { title: "Địa bàn", dataIndex: "ward", width: 130, render: (v: string) => v || <Text type="secondary">—</Text> },
             {
-              title: "Thủ tục",
+              title: "Thủ tục thực hiện",
               dataIndex: "procedures",
               width: 170,
               className: "wrap-tags",
@@ -358,37 +345,24 @@ function ProfessionalMonth() {
                   <Text type="secondary">—</Text>
                 ),
             },
-            { title: "Cán bộ", dataIndex: "officers", width: 190, render: (o) => <OfficerTags officers={o} /> },
-            { title: "Cán bộ tham gia", dataIndex: "participants", width: 170, render: (v: string) => <ExpandableText text={v} lines={2} /> },
             {
-              title: "Làm hồ sơ",
-              width: 200,
-              render: (_, i) => {
-                const lines = RECORD_PARTS.map((p) => ({ p, names: recordNames(i, p.key, nameMap) })).filter((l) => l.names.length);
-                if (!lines.length) return <Text type="secondary">—</Text>;
-                return (
-                  <div style={{ fontSize: 12, lineHeight: 1.5 }}>
-                    {lines.map(({ p, names }) => (
-                      <div key={p.key}>
-                        <Text type="secondary" title={p.label}>{p.short}:</Text> {names.join(", ")}
-                      </div>
-                    ))}
-                  </div>
-                );
+              title: "Nội dung",
+              dataIndex: "content",
+              width: 320,
+              render: (v: string) => <ExpandableText text={v} lines={2} className="cell-content" />,
+            },
+            { title: "Dấu vết thu được", dataIndex: "traces", width: 240, render: (v: string) => <ExpandableText text={v} lines={2} /> },
+            { title: "Cán bộ thực hiện", dataIndex: "officers", width: 190, render: (o) => <OfficerTags officers={o} max={50} /> },
+            { title: "Người tham gia khác", dataIndex: "participants", width: 180, render: (v: string) => <ExpandableText text={v} lines={2} /> },
+            ...RECORD_PARTS.map((p) => ({
+              title: p.label,
+              key: `record-${p.key}`,
+              width: 150,
+              render: (_: unknown, i: IProfessionalItem) => {
+                const names = recordNames(i, p.key, nameMap);
+                return names.length ? <ExpandableText text={names.join(", ")} lines={2} /> : <Text type="secondary">—</Text>;
               },
-            },
-            {
-              title: "Đơn vị / Địa bàn",
-              dataIndex: "unit",
-              width: 160,
-              ellipsis: true,
-              render: (v, i) => (
-                <div>
-                  <div>{v || "—"}</div>
-                  {i.ward && <Text type="secondary" style={{ fontSize: 12 }}>{i.ward}</Text>}
-                </div>
-              ),
-            },
+            })),
             {
               title: "Tiến độ",
               dataIndex: "progress",
@@ -396,6 +370,21 @@ function ProfessionalMonth() {
               className: "wrap-tags",
               render: (v) => <MetaTag meta={CASE_PROGRESS[v as keyof typeof CASE_PROGRESS]} />,
             },
+            {
+              title: "Hình ảnh",
+              width: 96,
+              className: "nowrap",
+              align: "center",
+              render: (_, i) =>
+                i.hasImages ? (
+                  <Tag icon={<PictureOutlined />} bordered={false}>
+                    {i.imageCount ? `${i.imageCount} ảnh` : "Có"}
+                  </Tag>
+                ) : (
+                  <Text type="secondary">Không</Text>
+                ),
+            },
+            { title: "Ghi chú", dataIndex: "note", width: 220, render: (v: string) => <ExpandableText text={v} lines={2} /> },
             {
               title: "Hạn nộp",
               width: 120,
@@ -422,13 +411,6 @@ function ProfessionalMonth() {
               width: 116,
               className: "nowrap",
               render: (_, i) => (DONE_PROGRESS.includes(i.progress) && i.completedAt ? fmtDate(i.completedAt) : <Text type="secondary">—</Text>),
-            },
-            {
-              title: "Ảnh",
-              width: 84,
-              className: "nowrap",
-              align: "center",
-              render: (_, i) => (i.hasImages ? <Tag icon={<PictureOutlined />} bordered={false}>{i.imageCount || ""}</Tag> : "—"),
             },
             {
               title: "",
