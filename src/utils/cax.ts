@@ -102,6 +102,8 @@ export interface CaxBookInput {
   title: string;
   types: CaxType[];
   wards: string[];
+  /** Phường/xã đã có cán bộ KTHS — tiêu đề cột chữ đỏ */
+  ktWards?: string[];
   /** Số liệu từng tháng (1–12); không truyền → file mẫu trống */
   month?: (m: number) => CaxGrid | undefined;
   notes?: (m: number) => string | undefined;
@@ -169,7 +171,8 @@ const fillSheet = (
       const x = row.getCell(c);
       x.border = BORDER;
       const bold = r === 2 || r === totalRow || c === lastCol;
-      x.font = { name: FONT, size: r === 3 ? 9 : 11, bold, italic: r === 3 };
+      const kt = r <= 3 && c > 1 && c < lastCol && !!input.ktWards?.includes(wards[c - 2]);
+      x.font = { name: FONT, size: r === 3 ? 9 : 11, bold, italic: r === 3, ...(kt ? { color: { argb: "FFC0392B" } } : {}) };
       x.alignment = { horizontal: c === 1 ? "left" : "center", vertical: "middle", wrapText: r === 2 || c === 1 };
       if (r <= 3) x.fill = HEAD_FILL;
       else if (r === totalRow || c === lastCol) x.fill = TOTAL_FILL;

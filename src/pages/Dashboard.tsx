@@ -126,7 +126,7 @@ export default function Dashboard() {
   }, [d?.chart]);
 
   const ranking = useMemo(() => {
-    const rows = (stats.data?.result || []).filter((r) => r.role !== "admin");
+    const rows = (stats.data?.result || []).filter((r) => !r.isMaster && r.role !== "dev");
     const key = (r: IUserStatistic) =>
       rankBy === "hoso" ? r.tongQuan.hoanThanhHoSo : rankBy === "nhiemvu" ? r.tongQuan.thamMuuVanBan : r.tongQuan.treHan;
     return [...rows].sort((a, b) => key(b) - key(a));
@@ -385,7 +385,7 @@ export default function Dashboard() {
                   {[
                     { label: "Tham gia vụ việc", value: myStat?.tongQuan.thamGiaVuViec ?? 0, color: "#0EA5E9" },
                     {
-                      label: "Hồ sơ hoàn thành",
+                      label: "Hồ sơ KNHT đã hoàn thành",
                       value: `${myStat?.tongQuan.hoanThanhHoSo ?? 0}/${myStat?.tongQuan.tongHoSo ?? 0}`,
                       color: "#10B981",
                     },

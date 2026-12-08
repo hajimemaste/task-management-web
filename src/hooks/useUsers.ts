@@ -10,7 +10,8 @@ export const useActiveUsers = () => {
   const options = useMemo(
     () =>
       (q.data || [])
-        .filter((u) => u.role !== "admin")
+        // Mọi tài khoản trừ master (admin khác vẫn đi làm, vẫn được chọn)
+        .filter((u) => !u.isMaster)
         .map((u) => ({
           value: u._id,
           label: u.rank ? `${u.name} · ${u.rank}` : u.name,

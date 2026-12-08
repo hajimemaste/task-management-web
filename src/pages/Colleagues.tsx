@@ -14,7 +14,9 @@ const { Text } = Typography;
 export default function Colleagues() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { data, isLoading } = useActiveUsers();
+  const { data: all, isLoading } = useActiveUsers();
+  // Tài khoản master chỉ để quản trị hệ thống — không phải cán bộ
+  const data = useMemo(() => (all || []).filter((u) => !u.isMaster), [all]);
   const [keyword, setKeyword] = useState("");
   const [profileId, setProfileId] = useState<string | null>(null);
 

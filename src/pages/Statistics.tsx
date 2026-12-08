@@ -29,7 +29,7 @@ const { Text } = Typography;
 
 /** Chỉ số dùng cho biểu đồ (giống bộ chọn trên app: Hoàn thành / Tham mưu / Trễ) */
 const METRICS = {
-  hoso: { label: "Hồ sơ hoàn thành", unit: "hồ sơ", color: "#10B981", get: (r: IUserStatistic) => r.tongQuan.hoanThanhHoSo },
+  hoso: { label: "Hồ sơ KNHT đã hoàn thành", unit: "hồ sơ", color: "#10B981", get: (r: IUserStatistic) => r.tongQuan.hoanThanhHoSo },
   thamgia: { label: "Tham gia vụ việc", unit: "vụ việc", color: "#0EA5E9", get: (r: IUserStatistic) => r.tongQuan.thamGiaVuViec },
   thammuu: { label: "Tham mưu", unit: "văn bản", color: "#6C3BEA", get: (r: IUserStatistic) => r.tongQuan.thamMuuVanBan },
   trehan: { label: "Chậm / không hoàn thành", unit: "nhiệm vụ", color: "#EF4444", get: (r: IUserStatistic) => r.tongQuan.treHan },
@@ -66,7 +66,7 @@ export default function Statistics() {
         ? `năm ${year}`
         : `từ ${range[0].format("DD/MM/YYYY")} đến ${range[1].format("DD/MM/YYYY")}`;
 
-  const officers = useMemo(() => data.result.filter((r) => r.role !== "admin"), [data]);
+  const officers = useMemo(() => data.result.filter((r) => !r.isMaster && r.role !== "dev"), [data]);
   const rows = useMemo(() => officers.filter((r) => matches(keyword, r.name)), [officers, keyword]);
 
   const def = METRICS[metric];
@@ -86,7 +86,7 @@ export default function Statistics() {
   const metricTotal = sum(officers, def.get);
   const active = officers.filter((r) => def.get(r) > 0).length;
   const trend = useMemo(
-    () => points.map((p) => ({ label: p.label, value: sum(p.stats.result.filter((r) => r.role !== "admin"), def.get) })),
+    () => points.map((p) => ({ label: p.label, value: sum(p.stats.result.filter((r) => !r.isMaster && r.role !== "dev"), def.get) })),
     [points, def],
   );
 
@@ -171,7 +171,7 @@ export default function Statistics() {
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}>
-          <StatCard label="Hồ sơ đã hoàn thành" value={loading ? "…" : data.totalHs} icon={<FileDoneOutlined />} color="#10B981" />
+          <StatCard label="Hồ sơ KNHT đã hoàn thành" value={loading ? "…" : data.totalHs} icon={<FileDoneOutlined />} color="#10B981" />
         </Col>
         <Col xs={12} lg={6}>
           <StatCard label="Văn bản tham mưu" value={loading ? "…" : data.totalTask} icon={<FileTextOutlined />} color="#6C3BEA" />
@@ -338,7 +338,7 @@ export default function Statistics() {
                 ),
               },
               {
-                title: "Hồ sơ hoàn thành",
+                title: "Hồ sơ KNHT đã hoàn thành",
                 width: 190,
                 sorter: (a, b) => a.tongQuan.hoanThanhHoSo - b.tongQuan.hoanThanhHoSo,
                 defaultSortOrder: "descend",

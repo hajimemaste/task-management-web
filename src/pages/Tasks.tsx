@@ -41,7 +41,7 @@ import { ASSIGNMENT_STATUS, OPTIONS, TASK_CATEGORY, TASK_LEVEL, TASK_MODULE, TAS
 import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
 import { fmtDate, fmtDateTime, matches, refId, refName } from "@/utils/format";
 import { taskColumns } from "@/utils/reportColumns";
-import ExportExcelModal, { monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
+import ExportExcelModal, { dayFilter, monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
 import { useArchive } from "@/hooks/useArchive";
 import { useAuth } from "@/auth/AuthContext";
 import type { ITask, TaskModule, TaskStatus } from "@/types";
@@ -247,9 +247,11 @@ export default function Tasks({ module = "TM" }: { module?: TaskModule }) {
     const users = (v.assignee as string[]) || [];
     const levels = (v.level as string[]) || [];
     const seen = new Set<string>();
+    const inDays = dayFilter(v);
     return lists
       .flat()
       .filter((t) => (seen.has(t._id) ? false : (seen.add(t._id), true)))
+      .filter((t) => inDays(t.deadline))
       .filter((t) => !statuses.length || statuses.includes(t.status))
       .filter((t) => !categories.length || categories.includes(t.category))
       .filter((t) => !users.length || t.assignments.some((a) => users.includes(refId(a.userId))))
@@ -523,7 +525,7 @@ export default function Tasks({ module = "TM" }: { module?: TaskModule }) {
         name={TASK_MODULE[module].label}
         defaultTitle={isGd ? "Báo cáo công tác trợ lý giám định" : "Báo cáo công tác tham mưu, tổng hợp"}
         fields={[
-          { name: "range", label: "Kỳ báo cáo (theo tháng của hạn hoàn thành)", type: "monthRange" },
+          { name: "range", label: "Kỳ báo cáo (theo hạn hoàn thành)", type: "monthRange" },
           { name: "status", label: "Trạng thái", type: "multi", options: OPTIONS.taskStatus },
           { name: "category", label: ui.categoryLabel, type: "multi", options: ui.categoryOptions },
           ...(isGd ? [] : [{ name: "level", label: "Cấp tham mưu", type: "multi" as const, options: OPTIONS.taskLevel }]),

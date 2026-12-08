@@ -18,6 +18,7 @@ import type {
   TmCategory,
   TimeCategory,
   ICatalog,
+  Procedure,
 } from "./types";
 
 type Meta = { label: string; color: string };
@@ -104,6 +105,22 @@ export const CASE_TYPE: Record<CaseType, Meta> = {
   RESISTING_OFFICER: { label: "Chống người thi hành công vụ", color: "purple" },
   DRUG: { label: "Hiện trường về ma túy", color: "purple" },
   TNLĐ: { label: "Tai nạn lao động", color: "orange" },
+};
+
+/**
+ * Loại vụ cũ đã tách sang "Thủ tục thực hiện": ẩn khỏi ô chọn Loại vụ, vẫn hiển thị cho dữ liệu cũ
+ * (mã giữ nguyên trong CASE_TYPE vì mẫu báo cáo CAX còn dùng).
+ */
+export const LEGACY_CASE_TYPES: CaseType[] = ["INVESTIGATIVE_EXPERIMENT", "SCENE_RECONSTRUCTION"];
+
+/** Thủ tục thực hiện (tích chọn nhiều) */
+export const PROCEDURE: Record<Procedure, Meta> = {
+  INVESTIGATIVE_EXPERIMENT: { label: "Thực nghiệm điều tra", color: "cyan" },
+  SCENE_RECONSTRUCTION: { label: "Dựng lại hiện trường", color: "geekblue" },
+  SCENE_IDENTIFICATION: { label: "Xác định hiện trường", color: "blue" },
+  SEARCH: { label: "Khám xét", color: "purple" },
+  IDENTIFICATION: { label: "Nhận dạng", color: "magenta" },
+  OTHER: { label: "Thủ tục khác", color: "default" },
 };
 
 export const CASE_INVOLVEMENT: Record<CaseInvolvement, Meta> = {
@@ -197,6 +214,9 @@ export const OPTIONS = {
   taskLevel: toOptions(TASK_LEVEL),
   taskStatus: toOptions(TASK_STATUS),
   caseType: toOptions(CASE_TYPE),
+  /** Loại vụ cho ô chọn (bỏ 2 loại đã tách sang Thủ tục thực hiện) */
+  caseTypeSelectable: toOptions(CASE_TYPE).filter((o) => !LEGACY_CASE_TYPES.includes(o.value)),
+  procedure: toOptions(PROCEDURE),
   caseInvolvement: toOptions(CASE_INVOLVEMENT),
   caseProgress: toOptions(CASE_PROGRESS),
   autopsyForm: toOptions(AUTOPSY_FORM),

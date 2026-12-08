@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, Col, DatePicker, Flex, Form, Input, Modal, Row, Select, Spin, Switch, Typography } from "antd";
+import { App, Button, Col, DatePicker, Flex, Form, Input, Modal, Row, Segmented, Select, Spin, Switch, Typography } from "antd";
 import { CheckOutlined, FileExcelOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { useAuth } from "@/auth/AuthContext";
@@ -49,11 +49,27 @@ export const monthsInRange = (range?: [Dayjs, Dayjs] | null) => {
   return out;
 };
 
-const describeRange = (f: ExportField, v: unknown) => {
+/** Ô "kỳ báo cáo" (monthRange) có thể chuyển sang chọn theo ngày — cờ lưu ở field `<tên>ByDay` */
+export const byDayKey = (name: string) => `${name}ByDay`;
+
+/**
+ * Bộ lọc ngày cho hàm load: kỳ theo tháng → luôn đúng (API đã lọc theo tháng);
+ * kỳ theo ngày → chỉ giữ dòng có ngày nằm trong [từ ngày, đến ngày].
+ */
+export const dayFilter = (v: ExportValues, name = "range") => {
+  const r = v[name] as [Dayjs, Dayjs] | undefined;
+  if (!v[byDayKey(name)] || !r?.[0] || !r?.[1]) return () => true;
+  const a = r[0].startOf("day");
+  const b = r[1].endOf("day");
+  return (d?: string | null) => !!d && !dayjs(d).isBefore(a) && !dayjs(d).isAfter(b);
+};
+
+const describeRange = (f: ExportField, v: unknown, byDay = false) => {
   const [a, b] = (v as [Dayjs, Dayjs] | undefined) || [];
   if (!a || !b) return "";
-  const fmt = f.type === "monthRange" ? "MM/YYYY" : "DD/MM/YYYY";
-  const unit = f.type === "monthRange" ? "tháng " : "";
+  const monthly = f.type === "monthRange" && !byDay;
+  const fmt = monthly ? "MM/YYYY" : "DD/MM/YYYY";
+  const unit = monthly ? "tháng " : "";
   return a.format(fmt) === b.format(fmt) ? `${unit}${a.format(fmt)}` : `Từ ${unit}${a.format(fmt)} đến ${unit}${b.format(fmt)}`;
 };
 
@@ -69,7 +85,7 @@ const PERIODS: [string, number, number][] = [
 ];
 
 /** Chọn nhanh kỳ báo cáo theo tháng / quý / 6 tháng / năm (ghi vào ô khoảng tháng) */
-const PeriodQuickPick = ({ value, onPick }: { value?: [Dayjs, Dayjs]; onPick: (v: [Dayjs, Dayjs]) => void }) => {
+const PeriodQuickPick = ({ value, onPick, byDay }: { value?: [Dayjs, Dayjs]; onPick: (v: [Dayjs, Dayjs]) => void; byDay?: boolean }) => {
   const year = value?.[0]?.year() ?? dayjs().year();
   const isActive = (from: number, to: number) =>
     !!value?.[0] &&
@@ -79,20 +95,27 @@ const PeriodQuickPick = ({ value, onPick }: { value?: [Dayjs, Dayjs]; onPick: (v
     value[0].month() === from &&
     value[1].month() === to;
   const pick = (y: number, from: number, to: number) =>
-    onPick([dayjs().year(y).month(from).startOf("month"), dayjs().year(y).month(to).startOf("month")]);
-  const years = Array.from({ length: 6 }, (_, i) => dayjs().year() - i);
+    onPick([
+      dayjs().year(y).month(from).startOf("month"),
+      byDay ? dayjs().year(y).month(to).endOf("month").startOf("day") : dayjs().year(y).month(to).startOf("month"),
+    ]);
   return (
     <Flex wrap gap={6} align="center" style={{ marginTop: -12, marginBottom: 16 }}>
-      <Select
+      {/* Lịch chọn năm: chọn được mọi năm (không giới hạn vài năm gần đây) */}
+      <DatePicker
+        picker="year"
         size="small"
-        value={year}
-        style={{ width: 92 }}
-        options={years.map((y) => ({ value: y, label: `Năm ${y}` }))}
-        onChange={(y) => {
+        allowClear={false}
+        popupAlign={POPUP_FIT}
+        value={dayjs().year(year)}
+        format={(d) => `Năm ${d.year()}`}
+        style={{ width: 112 }}
+        onChange={(d) => {
+          if (!d) return;
           // Giữ nguyên mốc đang chọn, chỉ đổi năm
           const from = value?.[0]?.month() ?? 0;
           const to = value?.[1] && value[1].year() === value[0].year() ? value[1].month() : from;
-          pick(y, from, to);
+          pick(d.year(), from, to);
         }}
       />
       {PERIODS.map(([label, from, to]) => (
@@ -100,6 +123,76 @@ const PeriodQuickPick = ({ value, onPick }: { value?: [Dayjs, Dayjs]; onPick: (v
           {label}
         </Button>
       ))}
+    </Flex>
+  );
+};
+
+/**
+ * Kỳ báo cáo: chọn theo tháng (mặc định) hoặc theo ngày cụ thể.
+ * Dùng như input của Form.Item (value = [từ, đến]); chế độ lưu ở field `<tên>ByDay`.
+ */
+const PeriodRange = ({
+  form,
+  name,
+  placeholder,
+  value,
+  onChange,
+}: {
+  form: ReturnType<typeof Form.useForm>[0];
+  name: string;
+  placeholder?: [string, string];
+  value?: [Dayjs, Dayjs];
+  onChange?: (v: [Dayjs, Dayjs]) => void;
+}) => {
+  const byDay = !!Form.useWatch(byDayKey(name), { form, preserve: true });
+  const switchMode = (next: boolean) => {
+    form.setFieldValue(byDayKey(name), next);
+    if (!value?.[0] || !value?.[1]) return;
+    // Đổi chế độ giữ nguyên khoảng đang chọn: tháng → cả tháng theo ngày, ngày → tháng chứa ngày đó
+    onChange?.(
+      next
+        ? [value[0].startOf("month"), value[1].endOf("month").startOf("day")]
+        : [value[0].startOf("month"), value[1].startOf("month")],
+    );
+  };
+  return (
+    <Flex gap={8} wrap align="center">
+      <Segmented<"m" | "d">
+        value={byDay ? "d" : "m"}
+        onChange={(v) => switchMode(v === "d")}
+        options={[
+          { value: "m", label: "Theo tháng" },
+          { value: "d", label: "Theo ngày" },
+        ]}
+      />
+      <DatePicker.RangePicker
+        popupAlign={POPUP_FIT}
+        picker={byDay ? "date" : "month"}
+        format={byDay ? "DD/MM/YYYY" : "MM/YYYY"}
+        allowClear={false}
+        style={{ flex: "1 1 260px" }}
+        value={value}
+        onChange={(v) => v?.[0] && v?.[1] && onChange?.([v[0], v[1]])}
+        placeholder={placeholder || (byDay ? ["Từ ngày", "Đến ngày"] : ["Từ tháng", "Đến tháng"])}
+        presets={
+          byDay
+            ? [
+                { label: "Hôm nay", value: [dayjs().startOf("day"), dayjs().startOf("day")] },
+                { label: "7 ngày qua", value: [dayjs().subtract(6, "day").startOf("day"), dayjs().startOf("day")] },
+                { label: "Tuần này", value: [dayjs().startOf("week"), dayjs().endOf("week").startOf("day")] },
+                { label: "Tháng này", value: [dayjs().startOf("month"), dayjs().endOf("month").startOf("day")] },
+                { label: "30 ngày qua", value: [dayjs().subtract(29, "day").startOf("day"), dayjs().startOf("day")] },
+              ]
+            : [
+                { label: "Tháng này", value: [dayjs(), dayjs()] },
+                { label: "Tháng trước", value: [dayjs().subtract(1, "month"), dayjs().subtract(1, "month")] },
+                { label: "Quý này", value: [dayjs().month(Math.floor(dayjs().month() / 3) * 3), dayjs()] },
+                { label: "6 tháng gần đây", value: [dayjs().subtract(5, "month"), dayjs()] },
+                { label: "Năm nay", value: [dayjs().startOf("year"), dayjs()] },
+              ]
+        }
+        disabledDate={(d, info) => !!info.from && Math.abs(d.diff(info.from, "month")) >= MONTHS_MAX}
+      />
     </Flex>
   );
 };
@@ -142,7 +235,7 @@ export default function ExportExcelModal<T>(props: Props<T>) {
   const { message } = App.useApp();
   const { user } = useAuth();
   const [form] = Form.useForm();
-  const values = Form.useWatch([], form) as ExportValues | undefined;
+  const values = Form.useWatch([], { form, preserve: true }) as ExportValues | undefined;
   const [debounced, setDebounced] = useState<ExportValues | null>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -162,7 +255,10 @@ export default function ExportExcelModal<T>(props: Props<T>) {
   const filterValues = useMemo(() => {
     if (!values) return null;
     const out: ExportValues = {};
-    fields.forEach((f) => (out[f.name] = values[f.name]));
+    fields.forEach((f) => {
+      out[f.name] = values[f.name];
+      if (f.type === "monthRange") out[byDayKey(f.name)] = !!values[byDayKey(f.name)];
+    });
     return out;
   }, [values, fields]);
 
@@ -198,7 +294,7 @@ export default function ExportExcelModal<T>(props: Props<T>) {
       const all = { ...form.getFieldsValue(true) } as ExportValues;
       const rows = preview.data && debounced && JSON.stringify(debounced) === JSON.stringify(filterValues) ? preview.data : await load(all);
       const rangeField = fields.find((f) => f.type === "monthRange" || f.type === "dateRange");
-      const period = rangeField ? describeRange(rangeField, all[rangeField.name]) : "";
+      const period = rangeField ? describeRange(rangeField, all[rangeField.name], !!all[byDayKey(rangeField.name)]) : "";
       const title = String(all.__title || defaultTitle).trim();
       await exportReport<T>({
         filename: `${slugFile(name)}${period ? `-${slugFile(period.replace(/^(Từ |tháng )/, ""))}` : ""}-${dayjs().format("YYYYMMDD-HHmm")}.xlsx`,
@@ -265,37 +361,23 @@ export default function ExportExcelModal<T>(props: Props<T>) {
                   />
                 ) : f.type === "text" ? (
                   <Input allowClear placeholder={f.placeholder} />
+                ) : f.type === "monthRange" ? (
+                  <PeriodRange form={form} name={f.name} placeholder={f.placeholder} />
                 ) : (
                   <DatePicker.RangePicker popupAlign={POPUP_FIT}
-                    picker={f.type === "monthRange" ? "month" : "date"}
-                    format={f.type === "monthRange" ? "MM/YYYY" : "DD/MM/YYYY"}
+                    format="DD/MM/YYYY"
                     allowClear={false}
                     style={{ width: "100%" }}
                     placeholder={(f.placeholder as [string, string] | undefined) || ["Từ", "Đến"]}
-                    presets={
-                      f.type === "monthRange"
-                        ? [
-                            { label: "Tháng này", value: [dayjs(), dayjs()] },
-                            { label: "Tháng trước", value: [dayjs().subtract(1, "month"), dayjs().subtract(1, "month")] },
-                            { label: "Quý này", value: [dayjs().month(Math.floor(dayjs().month() / 3) * 3), dayjs()] },
-                            { label: "6 tháng gần đây", value: [dayjs().subtract(5, "month"), dayjs()] },
-                            { label: "Năm nay", value: [dayjs().startOf("year"), dayjs()] },
-                          ]
-                        : undefined
-                    }
-                    disabledDate={
-                      f.type === "monthRange"
-                        ? (d, info) => !!info.from && Math.abs(d.diff(info.from, "month")) >= MONTHS_MAX
-                        : undefined
-                    }
                   />
                 )}
               </Form.Item>
               {f.type === "monthRange" && (
-                <Form.Item noStyle shouldUpdate={(a, b) => a[f.name] !== b[f.name]}>
+                <Form.Item noStyle shouldUpdate={(a, b) => a[f.name] !== b[f.name] || a[byDayKey(f.name)] !== b[byDayKey(f.name)]}>
                   {() => (
                     <PeriodQuickPick
                       value={form.getFieldValue(f.name)}
+                      byDay={!!form.getFieldValue(byDayKey(f.name))}
                       onPick={(v) => form.setFieldValue(f.name, v)}
                     />
                   )}

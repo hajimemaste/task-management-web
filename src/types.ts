@@ -116,6 +116,15 @@ export type CaseType =
   | "DRUG"
   | "TNLĐ";
 
+/** Thủ tục thực hiện (tích chọn nhiều) */
+export type Procedure =
+  | "INVESTIGATIVE_EXPERIMENT"
+  | "SCENE_RECONSTRUCTION"
+  | "SCENE_IDENTIFICATION"
+  | "SEARCH"
+  | "IDENTIFICATION"
+  | "OTHER";
+
 /** Hỗ trợ / Trực tiếp tiến hành */
 export type CaseInvolvement = "SUPPORT" | "DIRECT";
 
@@ -135,6 +144,8 @@ export interface IProfessionalItem {
   traces: string;
   officers: IUserRef[];
   caseType: CaseType;
+  /** Thủ tục thực hiện */
+  procedures?: Procedure[];
   involvement?: CaseInvolvement | null;
   recordOfficers?: IRecordOfficers;
   unit: string;
@@ -236,6 +247,8 @@ export interface IUserStatistic {
   userId: string;
   name: string;
   role: UserRole;
+  /** Tài khoản master — không tính vào thống kê */
+  isMaster?: boolean;
   avatar?: IFirebaseUpload;
   tongQuan: {
     thamGiaVuViec: number;
@@ -323,6 +336,8 @@ export interface ICaxReport {
   title: string;
   caseTypes: string[];
   wards: string[];
+  /** Phường/xã đã có cán bộ KTHS — cột tô đỏ trên bảng tổng */
+  ktWards?: string[];
   months: ICaxMonth[];
   /** false = năm chưa có dữ liệu, đang dùng cấu hình mặc định */
   exists: boolean;

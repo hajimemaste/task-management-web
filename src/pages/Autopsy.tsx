@@ -44,14 +44,15 @@ import {
 import dayjs, { type Dayjs } from "dayjs";
 import { autopsyApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns, POPUP_FIT } from "@/components/common";
+import { ExpandableText, MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns, POPUP_FIT } from "@/components/common";
 import { AUTOPSY_FORM, COORDINATING_UNIT, OPTIONS, PAYMENT_DOCS, TIME_CATEGORY, docsComplete, paymentDocsOf } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
 import { useArchive } from "@/hooks/useArchive";
 import { autopsyColumns, splitNames } from "@/utils/reportColumns";
-import ExportExcelModal, { monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
+import ExportExcelModal, { dayFilter, monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
 import { fmtDate, fmtMoney, toNoonISO } from "@/utils/format";
 import { useAuth } from "@/auth/AuthContext";
+import CaseDetailDrawer, { textOr, type DetailRow } from "@/components/CaseDetailDrawer";
 import type { IAutopsyItem, IPaymentDocs } from "@/types";
 
 
@@ -212,12 +213,17 @@ function AutopsyMonth() {
     return list
       .flat()
       .filter((i) => matchExtra(i, (v.coordUnits as string[]) || [], v.docs as DocsFilter))
+      .filter(((inDays) => (i: IAutopsyItem) => inDays(i.executionDate))(dayFilter(v)))
       .sort((a, b) => dayjs(a.executionDate).valueOf() - dayjs(b.executionDate).valueOf());
   };
 
   const hasFilter = !!(debounced || form.length || timeCategory.length || coordUnits.length || docsFilter || officerIds.length);
 
-  const isMobile = !Grid.useBreakpoint().md;
+  const screens = Grid.useBreakpoint();
+  const isMobile = !screens.md;
+  // ≥ 1200: bảng dạng cột → tiêu đề dính dưới header, thanh cuộn ngang dính đáy màn hình
+  const wide = !!screens.xl;
+  const [viewing, setViewing] = useState<IAutopsyItem | null>(null);
   const summaryCols = [
     { title: "Tên", dataIndex: "name", ellipsis: true },
     { title: "Số vụ", dataIndex: "cases", width: 80, align: "right" as const },
@@ -356,9 +362,17 @@ function AutopsyMonth() {
                     rowKey="_id"
                     loading={items.isLoading}
                     dataSource={rows}
-                    scroll={{ x: 1300 }}
+                    scroll={{ x: 1770 }}
+                    sticky={wide ? { offsetHeader: 72, offsetScroll: 0 } : undefined}
+                    rowClassName={() => "row-click"}
                     pagination={{ pageSize: 15, showTotal: (t) => `${t} biên bản`, hideOnSinglePage: true }}
-                    onRow={(i) => ({ onDoubleClick: () => canEdit(i) && setEditing(i) })}
+                    onRow={(i) => ({
+                      // Bấm vào dòng: xem chi tiết (bỏ qua nút, liên kết, menu, ô tích hồ sơ)
+                      onClick: (e) => {
+                        if ((e.target as HTMLElement).closest("button, a, .ant-dropdown, .no-row-click")) return;
+                        setViewing(i);
+                      },
+                    })}
                     locale={{ emptyText: <Empty description={hasFilter ? "Không có biên bản phù hợp" : "Tháng này chưa có biên bản"} /> }}
                     columns={stackColumns([
                       { title: "Ngày", dataIndex: "executionDate", width: 112, className: "nowrap", render: fmtDate },
@@ -372,11 +386,11 @@ function AutopsyMonth() {
                           </div>
                         ),
                       },
-                      { title: "Hình thức", dataIndex: "form", width: 120, render: (v) => <MetaTag meta={AUTOPSY_FORM[v as keyof typeof AUTOPSY_FORM]} /> },
-                      { title: "Thời gian", dataIndex: "timeCategory", width: 150, render: (v) => <MetaTag meta={TIME_CATEGORY[v as keyof typeof TIME_CATEGORY]} /> },
-                      { title: "Tóm tắt", dataIndex: "summary", width: 240, ellipsis: true, render: (v) => v || "—" },
+                      { title: "Hình thức", dataIndex: "form", width: 130, render: (v) => <MetaTag meta={AUTOPSY_FORM[v as keyof typeof AUTOPSY_FORM]} /> },
+                      { title: "Thời gian", dataIndex: "timeCategory", width: 160, className: "wrap-tags", render: (v) => <MetaTag meta={TIME_CATEGORY[v as keyof typeof TIME_CATEGORY]} /> },
+                      { title: "Tóm tắt", dataIndex: "summary", width: 260, render: (v: string) => <ExpandableText text={v} lines={2} /> },
                       { title: "Người ký biên bản", key: "signers", width: 220, render: (_, i) => <SignerTags item={i} /> },
-                      { title: "Đơn vị", dataIndex: "unit", width: 130, ellipsis: true, render: (v) => v || "—" },
+                      { title: "Đơn vị", dataIndex: "unit", width: 140, render: (v) => v || "—" },
                       {
                         title: "Đơn vị phối hợp",
                         dataIndex: "coordinatingUnit",
@@ -390,7 +404,7 @@ function AutopsyMonth() {
                         render: (_, i) => {
                           const docs = paymentDocsOf(i);
                           return (
-                            <Flex gap={4} wrap>
+                            <Flex gap={4} wrap className="no-row-click">
                               {PAYMENT_DOCS.map((d) => (
                                 <Tooltip key={d.key} title={`${d.label}: ${docs[d.key] ? "đã có" : "chưa có"} — bấm để đổi`}>
                                   <Tag
@@ -472,6 +486,22 @@ function AutopsyMonth() {
         />
       </Card>
 
+      <CaseDetailDrawer
+        open={!!viewing}
+        onClose={() => setViewing(null)}
+        title={viewing?.corpseName || "Biên bản khám nghiệm"}
+        subtitle={viewing && `Pháp y · ${fmtDate(viewing.executionDate)}`}
+        onEdit={
+          viewing && canEdit(viewing)
+            ? () => {
+                setEditing(viewing);
+                setViewing(null);
+              }
+            : undefined
+        }
+        rows={viewing ? autopsyDetail(viewing) : []}
+      />
+
       <AutopsyForm
         item={editing}
         defaultDate={month.isSame(dayjs(), "month") ? dayjs() : month.startOf("month")}
@@ -485,7 +515,7 @@ function AutopsyMonth() {
         name="Pháp y"
         defaultTitle="Báo cáo công tác pháp y"
         fields={[
-          { name: "range", label: "Kỳ báo cáo (theo tháng)", type: "monthRange" },
+          { name: "range", label: "Kỳ báo cáo (theo ngày khám nghiệm)", type: "monthRange" },
           { name: "form", label: "Hình thức", type: "multi", options: OPTIONS.autopsyForm },
           { name: "timeCategory", label: "Thời gian", type: "multi", options: OPTIONS.timeCategory },
           { name: "coordUnits", label: "Đơn vị phối hợp", type: "multi", options: OPTIONS.coordinatingUnit },
@@ -526,6 +556,35 @@ function AutopsyMonth() {
       />
     </>
   );
+}
+
+/** Các trường hiển thị trong ngăn xem chi tiết */
+function autopsyDetail(i: IAutopsyItem): DetailRow[] {
+  const docs = paymentDocsOf(i);
+  return [
+    { label: "Ngày khám nghiệm", value: fmtDate(i.executionDate) },
+    { label: "Tử thi", value: textOr(i.corpseName) },
+    { label: "Năm sinh", value: textOr(i.birthYear) },
+    { label: "Hình thức", value: <MetaTag meta={AUTOPSY_FORM[i.form]} /> },
+    { label: "Thời gian", value: <MetaTag meta={TIME_CATEGORY[i.timeCategory]} /> },
+    { label: "Nội dung", value: textOr(i.summary) },
+    { label: "Người ký biên bản", value: <SignerTags item={i} /> },
+    { label: "Đơn vị", value: textOr(i.unit) },
+    { label: "Đơn vị phối hợp", value: i.coordinatingUnit ? <MetaTag meta={COORDINATING_UNIT[i.coordinatingUnit]} /> : textOr("") },
+    {
+      label: "Hồ sơ thanh toán",
+      value: (
+        <Flex gap={6} wrap>
+          {PAYMENT_DOCS.map((d) => (
+            <Tag key={d.key} bordered={false} color={docs[d.key] ? "success" : "default"} style={{ marginInlineEnd: 0 }}>
+              {docs[d.key] ? "✓" : "○"} {d.label}
+            </Tag>
+          ))}
+        </Flex>
+      ),
+    },
+    { label: "Số tiền", value: textOr(i.paymentAmount ? fmtMoney(i.paymentAmount) : "") },
+  ];
 }
 
 function AutopsyForm({

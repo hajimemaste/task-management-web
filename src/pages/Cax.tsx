@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
@@ -10,6 +10,8 @@ import {
   DatePicker,
   Empty,
   Flex,
+  Grid,
+  Input,
   Popconfirm,
   Row,
   Segmented,
@@ -22,13 +24,16 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
+  CloseOutlined,
   CloudUploadOutlined,
   DeleteOutlined,
   DownloadOutlined,
+  EditOutlined,
   EnvironmentOutlined,
   FileExcelOutlined,
   FileSearchOutlined,
   NumberOutlined,
+  SaveOutlined,
   SettingOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -83,6 +88,8 @@ export default function Cax() {
   const qc = useQueryClient();
   const { isAdmin } = useAuth();
   const catalog = useCatalog();
+  // ≥ 768: tiêu đề dính dưới header, thanh cuộn ngang dính đáy màn hình (như bảng Chuyên môn / Pháp y)
+  const stickyOn = !!Grid.useBreakpoint().md;
   const [year, setYear] = useState(dayjs().year());
   const [period, setPeriod] = useState(`m${dayjs().month()}`);
   const [source, setSource] = useState<Source>("CAX");
@@ -90,6 +97,14 @@ export default function Cax() {
   const [configOpen, setConfigOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Nhập tay trên bảng: draft = các ô đã sửa (khác số liệu đang lưu) của tháng đang xem
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Map<string, number>>(new Map());
+  const [saving, setSaving] = useState(false);
+  /** Ghi chú tháng đang nhập tay: null = chưa sửa */
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
+  const changes = draft.size + (noteDraft !== null ? 1 : 0);
+  const dirty = editing && changes > 0;
 
   const report = useQuery({ queryKey: ["cax", year], queryFn: () => caxApi.get(year) });
   const cm = useQuery({
@@ -106,14 +121,29 @@ export default function Cax() {
   const types: CaxType[] = useMemo(() => (r?.caseTypes || []).map((code) => ({ code, label: labelOf.get(code) ?? code })), [r, labelOf]);
 
   const cmItems = useMemo(() => flattenCm(cm.data), [cm.data]);
+  /** Chỉ admin, số liệu CAX, đang xem đúng 1 tháng mới nhập tay được */
+  const canEdit = isAdmin && source === "CAX" && opt.from === opt.to && !!r;
+  const editMonth = opt.from + 1;
+
+  // Rời trang khi còn ô chưa lưu → trình duyệt hỏi lại
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty]);
 
   const grid: CaxGrid = useMemo(() => {
-    if (source === "CAX") return caxGrid(r, opt.from, opt.to);
+    if (source === "CAX") {
+      const g = caxGrid(r, opt.from, opt.to);
+      if (editing) draft.forEach((n, k) => g.set(k, n));
+      return g;
+    }
     return cmGrid(
       cmItems.filter((i) => i.month - 1 >= opt.from && i.month - 1 <= opt.to),
       r?.wards || catalog.wards,
     );
-  }, [source, r, opt, cmItems, catalog.wards]);
+  }, [source, r, opt, cmItems, catalog.wards, editing, draft]);
 
   const { rowTypes, colWards } = useMemo(() => {
     const t = [...types];
@@ -131,7 +161,9 @@ export default function Cax() {
     grid.forEach((n, k) => m.set(k.split("|")[1], (m.get(k.split("|")[1]) || 0) + n));
     return m;
   }, [grid]);
-  const shownWards = hideEmpty ? colWards.filter((w) => (wardTotals.get(w) || 0) > 0) : colWards;
+  const hide = hideEmpty && !editing;
+  const ktSet = new Set(r?.ktWards || []);
+  const shownWards = hide ? colWards.filter((w) => (wardTotals.get(w) || 0) > 0) : colWards;
 
   const rows: GridRow[] = rowTypes.map((t) => {
     const row: GridRow = { key: t.code, label: t.label, total: 0 };
@@ -143,16 +175,35 @@ export default function Cax() {
     return row;
   });
   const total = gridTotal(grid);
-  const visibleRows = hideEmpty ? rows.filter((x) => x.total > 0) : rows;
+  const visibleRows = hide ? rows.filter((x) => x.total > 0) : rows;
 
   const columns: ColumnsType<GridRow> = [
     { title: "Loại hiện trường / Phường, xã", dataIndex: "label", fixed: "left", width: 220, render: (v) => <Text strong>{v}</Text> },
     ...shownWards.map((w) => ({
-      title: <span className="cax-ward-head">{w}</span>,
+      title: <span className="cax-ward-head" title={ktSet.has(w) ? `${w} — đã có cán bộ KTHS` : undefined}>{w}</span>,
+      className: ktSet.has(w) ? "cax-kt-col" : undefined,
       dataIndex: w,
       width: 78,
       align: "center" as const,
-      render: (n: number) => (n ? <b>{n}</b> : <Text type="secondary">·</Text>),
+      render: (n: number, row: GridRow, rowIdx: number) =>
+        editing && w !== NO_WARD ? (
+          <input
+            className={`cax-input${draft.has(cellKey(row.key, w)) ? " changed" : ""}`}
+            inputMode="numeric"
+            aria-label={`${row.label} · ${w}`}
+            data-r={rowIdx}
+            data-c={w}
+            value={n ? String(n) : ""}
+            placeholder="·"
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setCell(row.key, w, e.target.value)}
+            onKeyDown={moveFocus}
+          />
+        ) : n ? (
+          <b>{n}</b>
+        ) : (
+          <Text type="secondary">·</Text>
+        ),
     })),
     { title: "TC", dataIndex: "total", fixed: "right", width: 64, align: "center", render: (n: number) => <b>{n || ""}</b> },
   ];
@@ -161,6 +212,61 @@ export default function Cax() {
   const periodNotes = (r?.months || []).filter((m) => m.month - 1 >= opt.from && m.month - 1 <= opt.to && m.notes?.trim());
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["cax", year] });
+
+  /** Số liệu đang lưu của tháng nhập tay (để biết ô nào thực sự thay đổi) */
+  const saved = useMemo(() => (editing ? monthGrid(r, editMonth) : new Map<string, number>()), [editing, r, editMonth]);
+  const setCell = (t: string, w: string, raw: string) => {
+    const digits = raw.replace(/\D/g, "").slice(0, 5);
+    const n = digits ? Number(digits) : 0;
+    const k = cellKey(t, w);
+    setDraft((prev) => {
+      const next = new Map(prev);
+      if (n === (saved.get(k) || 0)) next.delete(k);
+      else next.set(k, n);
+      return next;
+    });
+  };
+  /** Enter / ↓ xuống ô dưới, ↑ lên ô trên (Tab sang ô bên phải như bình thường) */
+  const moveFocus = (e: KeyboardEvent<HTMLInputElement>) => {
+    const step = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    const next = document.querySelector<HTMLInputElement>(
+      `.cax-input[data-r="${Number(el.dataset.r) + step}"][data-c="${CSS.escape(el.dataset.c || "")}"]`,
+    );
+    next?.focus();
+  };
+  const savedNotes = months.get(editMonth)?.notes || "";
+  const startEdit = () => {
+    setNoteDraft(null);
+    setDraft(new Map());
+    setEditing(true);
+  };
+  const cancelEdit = () => {
+    setNoteDraft(null);
+    setEditing(false);
+    setDraft(new Map());
+  };
+  const saveEdit = async () => {
+    if (!changes) return cancelEdit();
+    setSaving(true);
+    try {
+      const cells = [...draft].map(([k, n]) => {
+        const [t, w] = k.split("|");
+        return { t, w, n };
+      });
+      const data = await caxApi.setCells(year, editMonth, cells, noteDraft ?? undefined);
+      qc.setQueryData(["cax", year], data);
+      const what = [cells.length ? `${cells.length} ô số liệu` : "", noteDraft !== null ? "ghi chú" : ""].filter(Boolean).join(" và ");
+      message.success(`Đã lưu ${what} tháng ${editMonth}`);
+      cancelEdit();
+    } catch (e) {
+      message.error(getErrorMessage(e, "Không lưu được số liệu"));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const download = async (filled: boolean) => {
     if (!r) return;
@@ -175,6 +281,7 @@ export default function Cax() {
           title: fromCm ? `${r.title} (DỮ LIỆU TAB CHUYÊN MÔN)` : r.title,
           types,
           wards,
+          ktWards: r.ktWards,
           month: filled
             ? (m) =>
                 fromCm
@@ -222,10 +329,10 @@ export default function Cax() {
             </Button>
             {isAdmin && (
               <>
-                <Button icon={<SettingOutlined />} onClick={() => setConfigOpen(true)} disabled={!r}>
+                <Button icon={<SettingOutlined />} onClick={() => setConfigOpen(true)} disabled={!r || editing}>
                   Cấu hình mẫu
                 </Button>
-                <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setUploadOpen(true)} disabled={!r}>
+                <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setUploadOpen(true)} disabled={!r || editing}>
                   Tải lên số liệu
                 </Button>
               </>
@@ -241,20 +348,47 @@ export default function Cax() {
             allowClear={false}
             value={dayjs().year(year)}
             onChange={(d) => d && setYear(d.year())}
+            disabled={editing}
             style={{ width: 110 }}
           />
-          <Select value={period} onChange={setPeriod} options={PERIOD_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} style={{ width: 170 }} />
+          <Select value={period} onChange={setPeriod} disabled={editing} options={PERIOD_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} style={{ width: 170 }} />
           <Segmented<Source>
             value={source}
             onChange={setSource}
+            disabled={editing}
             options={[
               { value: "CAX", label: "Số liệu CAX báo cáo", icon: <EnvironmentOutlined /> },
               { value: "CM", label: "Đối chiếu tab Chuyên môn", icon: <FileSearchOutlined /> },
             ]}
           />
-          <Checkbox checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)}>
+          <Checkbox checked={hideEmpty} disabled={editing} onChange={(e) => setHideEmpty(e.target.checked)}>
             Ẩn dòng / cột không có số liệu
           </Checkbox>
+          {isAdmin && source === "CAX" && (
+            <Flex gap={8} align="center" wrap className="cax-edit-bar">
+              {editing ? (
+                <>
+                  <Text type="secondary">
+                    Nhập tay tháng {editMonth}/{year} · {changes
+                      ? [draft.size ? `${draft.size} ô thay đổi` : "", noteDraft !== null ? "đã sửa ghi chú" : ""].filter(Boolean).join(" · ")
+                      : "chưa có thay đổi"}
+                  </Text>
+                  <Button icon={<CloseOutlined />} onClick={cancelEdit} disabled={saving}>
+                    Huỷ
+                  </Button>
+                  <Button type="primary" icon={<SaveOutlined />} onClick={saveEdit} loading={saving} disabled={!changes}>
+                    Lưu
+                  </Button>
+                </>
+              ) : (
+                <Tooltip title={canEdit ? "Gõ số trực tiếp vào bảng" : "Chọn một tháng cụ thể để nhập tay"}>
+                  <Button icon={<EditOutlined />} onClick={startEdit} disabled={!canEdit}>
+                    Nhập tay
+                  </Button>
+                </Tooltip>
+              )}
+            </Flex>
+          )}
         </Flex>
         <Flex wrap gap={6} style={{ marginTop: 12 }} align="center">
           <Text type="secondary" style={{ marginRight: 4 }}>
@@ -284,7 +418,7 @@ export default function Cax() {
                 <Tag
                   color={mm ? "green" : "default"}
                   style={{ cursor: "pointer", marginInlineEnd: 0 }}
-                  onClick={() => setPeriod(`m${m - 1}`)}
+                  onClick={() => !editing && setPeriod(`m${m - 1}`)}
                 >
                   T{m}
                   {mm ? ` · ${sum}` : ""}
@@ -366,6 +500,7 @@ export default function Cax() {
                 pagination={false}
                 loading={source === "CM" && cm.isFetching}
                 scroll={{ x: 220 + 64 + shownWards.length * 78 }}
+                sticky={stickyOn ? { offsetHeader: 72, offsetScroll: 0, offsetSummary: 12 } : undefined}
                 summary={() => (
                   <Table.Summary fixed>
                     <Table.Summary.Row className="cax-total-row">
@@ -373,7 +508,7 @@ export default function Cax() {
                         <b>TC</b>
                       </Table.Summary.Cell>
                       {shownWards.map((w, i) => (
-                        <Table.Summary.Cell key={w} index={i + 1} align="center">
+                        <Table.Summary.Cell key={w} index={i + 1} align="center" className={ktSet.has(w) ? "cax-kt-col" : undefined}>
                           <b>{wardTotals.get(w) || ""}</b>
                         </Table.Summary.Cell>
                       ))}
@@ -389,7 +524,22 @@ export default function Cax() {
             )}
           </Card>
 
-          {source === "CAX" && periodNotes.length > 0 && (
+          {editing && (
+            <Card title={`Ghi chú tháng ${editMonth}/${year}`} size="small" style={{ marginTop: 16 }}>
+              <Input.TextArea
+                value={noteDraft ?? savedNotes}
+                onChange={(e) => setNoteDraft(e.target.value === savedNotes ? null : e.target.value)}
+                autoSize={{ minRows: 3, maxRows: 12 }}
+                maxLength={5000}
+                showCount
+                placeholder="VD: An Cựu: 01 TNGT đường sắt…"
+                className={noteDraft !== null ? "cax-note-changed" : undefined}
+                // Bộ đếm ký tự của AntD nằm dưới ô (position absolute) → chừa chỗ để không bị cắt
+                style={{ marginBottom: 22 }}
+              />
+            </Card>
+          )}
+          {!editing && source === "CAX" && periodNotes.length > 0 && (
             <Card title="Ghi chú" size="small" style={{ marginTop: 16 }}>
               {periodNotes.map((m) => (
                 <div key={m.month} style={{ marginBottom: 8 }}>

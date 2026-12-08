@@ -152,7 +152,7 @@ const cmByOfficer = (items: IProfessionalItem[], nameMap: Map<string, string>): 
       num("cases", "Số vụ tham gia"),
       num("direct", "Trực tiếp"),
       num("support", "Hỗ trợ"),
-      num("done", "Hồ sơ hoàn thành"),
+      num("done", "Hồ sơ KNHT đã hoàn thành"),
       num("pending", "Đang chờ"),
       num("late", "Trễ hạn"),
       num("report", "Làm biên bản KNHT"),

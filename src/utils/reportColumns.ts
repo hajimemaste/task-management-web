@@ -9,6 +9,7 @@ import {
   COORDINATING_UNIT,
   DONE_PROGRESS,
   PAYMENT_DOCS,
+  PROCEDURE,
   RECORD_PARTS,
   TASK_CATEGORY,
   TASK_LEVEL,
@@ -32,6 +33,7 @@ export const professionalColumns = (nameMap: Map<string, string>): ExcelColumn<I
   { key: "content", header: "Nội dung vụ việc", width: 54, value: (i) => i.content },
   { key: "traces", header: "Dấu vết", width: 28, value: (i) => i.traces },
   { key: "caseType", header: "Loại vụ việc", width: 16, align: "center", value: (i) => CASE_TYPE[i.caseType]?.label ?? i.caseType },
+  { key: "procedures", header: "Thủ tục thực hiện", width: 26, value: (i) => (i.procedures || []).map((p) => PROCEDURE[p]?.label ?? p).join(", ") },
   { key: "officers", header: "Cán bộ thực hiện", width: 26, value: (i) => (i.officers || []).map((o) => o?.name).filter(Boolean).join(", ") },
   { key: "participants", header: "Cán bộ tham gia", width: 24, value: (i) => i.participants },
   ...RECORD_PARTS.map(

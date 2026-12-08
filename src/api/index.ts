@@ -249,11 +249,14 @@ export const caxApi = {
       .then((r) => r.data),
   years: () => http.get<Wrapped<number[]>>("/api/cax/years").then((r) => r.data),
   get: (year: number) => http.get<Wrapped<ICaxReport>>(`/api/cax/${year}`).then((r) => r.data),
-  saveConfig: (year: number, body: { title?: string; caseTypes?: string[]; wards?: string[] }) =>
+  saveConfig: (year: number, body: { title?: string; caseTypes?: string[]; wards?: string[]; ktWards?: string[] }) =>
     http.put<Wrapped<ICaxReport>>(`/api/cax/${year}/config`, body).then((r) => r.data),
   upload: (year: number, months: CaxUploadMonth[], mode: "merge" | "replace") =>
     http.post<Wrapped<ICaxReport>>(`/api/cax/${year}/upload`, { months, mode }).then((r) => r.data),
   clearMonth: (year: number, month: number) => http.delete<Wrapped<ICaxReport>>(`/api/cax/${year}/months/${month}`).then((r) => r.data),
+  /** Nhập tay trên bảng: ghi đè từng ô của 1 tháng (n = 0 → xoá ô); notes có thì sửa ghi chú tháng */
+  setCells: (year: number, month: number, cells: { w: string; t: string; n: number }[], notes?: string) =>
+    http.patch<Wrapped<ICaxReport>>(`/api/cax/${year}/months/${month}/cells`, { cells, notes }).then((r) => r.data),
 };
 
 // ================= NOTIFICATIONS =================

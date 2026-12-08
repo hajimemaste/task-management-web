@@ -20,7 +20,7 @@ export const AchievementCards = ({
   <Row gutter={[12, 12]}>
     {[
       ["Vụ việc tham gia", data?.thamGiaVuViec ?? 0],
-      ["Hồ sơ hoàn thành", `${data?.hoanThanhHoSo ?? 0}/${data?.tongHoSo ?? 0}`],
+      ["Hồ sơ KNHT đã hoàn thành", `${data?.hoanThanhHoSo ?? 0}/${data?.tongHoSo ?? 0}`],
       ["Tham mưu (văn bản)", data?.thamMuuVanBan ?? 0],
       ["Chậm / không hoàn thành", data?.treHan ?? 0],
     ].map(([label, v]) => (
@@ -88,7 +88,7 @@ export default function ProfileDrawer({ userId, onClose }: { userId: string | nu
           <div className="pd-stats pd-stats-2">
             {[
               ["Vụ việc tham gia", stats.data?.thamGiaVuViec ?? 0, "#6C3BEA"],
-              ["Hồ sơ hoàn thành", `${stats.data?.hoanThanhHoSo ?? 0}/${stats.data?.tongHoSo ?? 0}`, "#10B981"],
+              ["Hồ sơ KNHT đã hoàn thành", `${stats.data?.hoanThanhHoSo ?? 0}/${stats.data?.tongHoSo ?? 0}`, "#10B981"],
               ["Tham mưu (văn bản)", stats.data?.thamMuuVanBan ?? 0, "#0EA5E9"],
               ["Chậm / không hoàn thành", stats.data?.treHan ?? 0, "#EF4444"],
             ].map(([label, v, color]) => (

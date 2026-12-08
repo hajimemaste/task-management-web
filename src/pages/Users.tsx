@@ -445,7 +445,7 @@ function UserDrawer({
               <div className="pd-stats">
                 {[
                   ["Tham gia vụ việc", summary.data?.thamGiaVuViec, "#6C3BEA"],
-                  ["Hồ sơ hoàn thành", summary.data?.hoanThanhHoSo, "#10B981"],
+                  ["Hồ sơ KNHT đã hoàn thành", summary.data?.hoanThanhHoSo, "#10B981"],
                   ["Tham mưu", summary.data?.thamMuuVanBan, "#0EA5E9"],
                   ["Trễ hạn", summary.data?.treHan, "#EF4444"],
                 ].map(([label, v, color]) => (

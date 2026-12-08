@@ -2847,3 +2847,111 @@ a, button, [role="button"], .ant-btn, .nav-pill, .icon-btn { touch-action: manip
 .cax-total-row td {
   background: rgba(245, 158, 11, 0.08);
 }
+
+/* ================= Hộp xác nhận (modal.confirm: đăng xuất, xoá…) =================
+   Bỏ kiểu cuộn của form modal (margin âm) và cho khoảng thở đều các cạnh */
+.ant-modal.ant-modal-confirm { top: 18vh; }
+.ant-modal.ant-modal-confirm .ant-modal-content { padding: 26px 28px 22px; }
+.ant-modal.ant-modal-confirm .ant-modal-body {
+  max-height: none;
+  overflow: visible;
+  margin-inline-end: 0;
+  padding: 0;
+}
+.ant-modal-confirm .ant-modal-confirm-body { column-gap: 14px; }
+.ant-modal-confirm .ant-modal-confirm-body > .anticon { font-size: 22px; margin-top: 1px; }
+.ant-modal-confirm .ant-modal-confirm-title { font-size: 17px; line-height: 1.4; }
+.ant-modal-confirm .ant-modal-confirm-paragraph { row-gap: 6px; }
+.ant-modal-confirm .ant-modal-confirm-content { color: var(--text-soft); line-height: 1.55; }
+.ant-modal-confirm .ant-modal-confirm-btns { margin-top: 24px; display: flex; justify-content: flex-end; gap: 10px; }
+.ant-modal-confirm .ant-modal-confirm-btns .ant-btn { margin-inline-start: 0; min-width: 88px; height: 40px; }
+@media (max-width: 575px) {
+  .ant-modal.ant-modal-confirm { top: 30vh; }
+  .ant-modal.ant-modal-confirm .ant-modal-content { padding: 22px 20px 18px; }
+  .ant-modal-confirm .ant-modal-confirm-btns .ant-btn { flex: 1; }
+}
+
+/* ================= Bảng Chuyên môn / Pháp y: bấm dòng xem chi tiết ================= */
+.ant-table-wrapper .ant-table-tbody > tr.row-click > td { cursor: pointer; }
+/* Tiêu đề cột dính dưới header + thanh cuộn ngang dính đáy màn hình (AntD sticky).
+   Card bọc bảng đang overflow:hidden → đổi sang clip (vẫn bo góc, nhưng không chặn position: sticky) */
+.ant-card:has(.ant-table-sticky-holder) { overflow: clip; }
+.ant-table-wrapper .ant-table-sticky-holder { z-index: 4; background: var(--surface, var(--bg)); }
+.ant-table-wrapper .ant-table-sticky-scroll {
+  height: 12px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  opacity: 1;
+  z-index: 5;
+}
+.ant-table-wrapper .ant-table-sticky-scroll-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+.ant-table-wrapper .ant-table-sticky-scroll-bar:hover,
+.ant-table-wrapper .ant-table-sticky-scroll-bar-active { background: color-mix(in srgb, var(--primary) 60%, var(--border)); }
+
+/* Ngăn xem chi tiết */
+.cd-title { font-size: 17px; font-weight: 700; color: var(--text); line-height: 1.35; overflow-wrap: anywhere; }
+.cd-sub { font-size: 13px; font-weight: 400; color: var(--text-soft); margin-top: 2px; }
+.cd-list { margin: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.cd-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); }
+.cd-row + .cd-row { border-top: 1px solid var(--border); }
+.cd-row dt { padding: 11px 14px; font-size: 13px; color: var(--text-soft); background: color-mix(in srgb, var(--primary) 4%, transparent); }
+.cd-row dd { margin: 0; padding: 11px 14px; color: var(--text); font-size: 14px; line-height: 1.55; min-width: 0; }
+.cd-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cd-row dd .ant-tag.meta-tag { height: auto; white-space: normal; line-height: 1.35; padding-block: 3px; }
+@media (max-width: 575px) {
+  .cd-row { grid-template-columns: 1fr; }
+  .cd-row dt { padding: 9px 14px 4px; background: transparent; font-weight: 500; }
+  .cd-row dd { padding: 0 14px 11px; }
+}
+
+/* Thủ tục thực hiện: lưới ô tích */
+.proc-checks.ant-checkbox-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; width: 100%; }
+.proc-checks .ant-checkbox-wrapper { margin-inline-start: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; transition: border-color .15s ease, background .15s ease; }
+.proc-checks .ant-checkbox-wrapper-checked { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); background: var(--primary-soft); }
+@media (max-width: 575px) { .proc-checks.ant-checkbox-group { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Số liệu CAX — nhập tay trên bảng */
+.cax-edit-bar { margin-inline-start: auto; }
+.cax-input {
+  width: 100%;
+  max-width: 58px;
+  height: 30px;
+  padding: 0 4px;
+  text-align: center;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.cax-input::placeholder { color: var(--text-soft); font-weight: 400; }
+.cax-input:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }
+.cax-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+.cax-input.changed { border-color: #F59E0B; background: color-mix(in srgb, #F59E0B 12%, var(--surface)); }
+.cax-note-changed.ant-input, .cax-note-changed textarea { border-color: #F59E0B; }
+
+/* CAX: phường/xã đã có cán bộ KTHS — cột tô đỏ trên bảng tổng */
+.ant-table-thead > tr > th.cax-kt-col {
+  background: #fdecea !important;
+  color: #c0392b;
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 #e74c3c;
+}
+.ant-table-tbody > tr > td.cax-kt-col { background: rgba(231, 76, 60, 0.06); color: #c0392b; }
+.cax-total-row td.cax-kt-col { background: rgba(231, 76, 60, 0.12); color: #c0392b; }
+:root[data-theme="dark"] .ant-table-thead > tr > th.cax-kt-col { background: rgba(231, 76, 60, 0.22) !important; color: #ff8a80; }
+:root[data-theme="dark"] .ant-table-tbody > tr > td.cax-kt-col,
+:root[data-theme="dark"] .cax-total-row td.cax-kt-col { color: #ff8a80; }
+.cax-kt-col .cax-input { color: inherit; }
+.cax-kt-divider .ant-checkbox-wrapper { color: #c0392b; font-weight: 600; }
+:root[data-theme="dark"] .cax-kt-divider .ant-checkbox-wrapper { color: #ff8a80; }
+.cax-kt-group .ant-checkbox-wrapper-checked { color: #c0392b; }
+:root[data-theme="dark"] .cax-kt-group .ant-checkbox-wrapper-checked { color: #ff8a80; }
+.cax-kt-sample { color: #c0392b; font-weight: 600; }

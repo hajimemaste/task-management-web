@@ -28,6 +28,7 @@ export default function CaxConfigModal({
   const [title, setTitle] = useState(report.title);
   const [types, setTypes] = useState<string[]>(report.caseTypes);
   const [wards, setWards] = useState<string[]>(report.wards);
+  const [kt, setKt] = useState<string[]>(report.ktWards || []);
   const [newType, setNewType] = useState("");
   const [newWard, setNewWard] = useState("");
   const [adding, setAdding] = useState<"type" | "ward" | null>(null);
@@ -38,6 +39,7 @@ export default function CaxConfigModal({
     setTitle(report.title);
     setTypes(report.caseTypes);
     setWards(report.wards);
+    setKt(report.ktWards || []);
   }, [open, report]);
 
   const allTypes = catalog.caseTypes;
@@ -89,6 +91,7 @@ export default function CaxConfigModal({
         title: title.trim(),
         caseTypes: ordered(types, allTypes.map((t) => t.code)),
         wards: ordered(wards, allWards),
+        ktWards: ordered(kt, allWards),
       });
       message.success("Đã lưu cấu hình mẫu");
       onSaved();
@@ -119,7 +122,7 @@ export default function CaxConfigModal({
       okText="Lưu cấu hình"
       cancelText="Đóng"
       confirmLoading={saving}
-      width={920}
+      width={1280}
       destroyOnHidden
     >
       <Space direction="vertical" style={{ width: "100%" }} size={12}>
@@ -133,7 +136,7 @@ export default function CaxConfigModal({
           message="Loại vụ là các hàng, phường/xã là các cột của file mẫu. Loại vụ thêm mới chỉ dùng trong tab CAX; phường/xã thêm mới cũng hiện ở ô Địa bàn của tab Chuyên môn."
         />
         <Row gutter={24}>
-          <Col xs={24} md={10}>
+          <Col xs={24} lg={6}>
             <Divider orientation="left" style={{ marginTop: 0 }}>
               {checkAll("Loại vụ", allTypes.map((t) => t.code), types, setTypes)}
             </Divider>
@@ -153,14 +156,14 @@ export default function CaxConfigModal({
               </Button>
             </Space.Compact>
           </Col>
-          <Col xs={24} md={14}>
+          <Col xs={24} lg={9}>
             <Divider orientation="left" style={{ marginTop: 0 }}>
               {checkAll("Phường/xã", allWards, wards, setWards)}
             </Divider>
             <Checkbox.Group value={wards} onChange={(v) => setWards(v as string[])} style={{ width: "100%" }}>
               <Row gutter={[8, 4]} style={{ maxHeight: 340, overflowY: "auto" }}>
                 {allWards.map((w) => (
-                  <Col key={w} span={8}>
+                  <Col key={w} span={12}>
                     <Checkbox value={w}>{w}</Checkbox>
                   </Col>
                 ))}
@@ -172,6 +175,23 @@ export default function CaxConfigModal({
                 Thêm
               </Button>
             </Space.Compact>
+          </Col>
+          <Col xs={24} lg={9}>
+            <Divider orientation="left" style={{ marginTop: 0 }} className="cax-kt-divider">
+              {checkAll("Phường/xã đã có cán bộ KTHS", allWards, kt, setKt)}
+            </Divider>
+            <Checkbox.Group value={kt} onChange={(v) => setKt(v as string[])} style={{ width: "100%" }} className="cax-kt-group">
+              <Row gutter={[8, 4]} style={{ maxHeight: 340, overflowY: "auto" }}>
+                {allWards.map((w) => (
+                  <Col key={w} span={12}>
+                    <Checkbox value={w}>{w}</Checkbox>
+                  </Col>
+                ))}
+              </Row>
+            </Checkbox.Group>
+            <Text type="secondary" style={{ display: "block", marginTop: 10, fontSize: 12 }}>
+              Phường/xã được tích sẽ hiện <span className="cax-kt-sample">màu đỏ</span> trên bảng tổng và file Excel xuất ra.
+            </Text>
           </Col>
         </Row>
       </Space>
