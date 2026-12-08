@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Card, Col, Empty, Flex, Input, Progress, Row, Segmented, Skeleton, Tag, Typography } from "antd";
-import { FolderOpenFilled, SearchOutlined } from "@ant-design/icons";
+import { Alert, Button, Card, Col, DatePicker, Empty, Flex, Input, Progress, Row, Skeleton, Space, Tag, Typography } from "antd";
+import { FolderOpenFilled, InboxOutlined, LeftOutlined, RightOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { autopsyApi, professionalApi } from "@/api";
-import { ArrowButton, PageHeader } from "@/components/common";
-import { DONE_PROGRESS } from "@/constants";
-import type { IMonthlyCase } from "@/types";
+import { ArrowButton, PageHeader, POPUP_FIT } from "@/components/common";
+import { useArchive } from "@/hooks/useArchive";
+import { DONE_PROGRESS, docsComplete } from "@/constants";
+import type { IAutopsyItem, IMonthlyCase } from "@/types";
 
 type Kind = "professional" | "autopsy";
 
@@ -22,7 +23,7 @@ const CONFIG: Record<
     title: string;
     subtitle: string;
     color: string;
-    fetch: () => Promise<IMonthlyCase[]>;
+    fetch: (year: number) => Promise<IMonthlyCase[]>;
     stats: (c: IMonthlyCase) => { stats: Stat[]; percent?: number };
   }
 > = {
@@ -54,15 +55,15 @@ const CONFIG: Record<
     color: "#EC4899",
     fetch: autopsyApi.months,
     stats: (c) => {
-      const items = (c.mainContent || []) as { paymentStatus?: string }[];
-      const unpaid = items.filter((i) => i.paymentStatus !== "PAID").length;
+      const items = (c.mainContent || []) as Pick<IAutopsyItem, "paymentDocs" | "hasAssignment">[];
+      const missing = items.filter((i) => !docsComplete(i)).length;
       return {
         stats: [
           { label: "Số vụ", value: items.length },
-          { label: "Đã thanh toán", value: items.length - unpaid, tone: "success" },
-          { label: "Chưa thanh toán", value: unpaid, tone: unpaid ? "warning" : undefined },
+          { label: "Đủ hồ sơ TT", value: items.length - missing, tone: "success" },
+          { label: "Thiếu hồ sơ TT", value: missing, tone: missing ? "warning" : undefined },
         ],
-        percent: items.length ? Math.round(((items.length - unpaid) / items.length) * 100) : 0,
+        percent: items.length ? Math.round(((items.length - missing) / items.length) * 100) : 0,
       };
     },
   },
@@ -77,23 +78,20 @@ const TONE: Record<NonNullable<Stat["tone"]>, string> = {
 /** Danh sách thẻ hồ sơ theo tháng (giống tab Chuyên môn / Pháp y trên app) */
 export default function CaseMonthList({ kind, onOpen }: { kind: Kind; onOpen: (month: number, year: number) => void }) {
   const cfg = CONFIG[kind];
-  const months = useQuery({ queryKey: [kind, "months"], queryFn: cfg.fetch });
-  const [keyword, setKeyword] = useState("");
-  const [year, setYear] = useState<string>("all");
   const now = dayjs();
-
-  const years = useMemo(
-    () => [...new Set((months.data || []).map((c) => c.caseYear))].sort((a, b) => b - a),
-    [months.data],
-  );
+  // Chỉ tải 1 năm mỗi lần (dữ liệu nhiều năm không làm chậm trang)
+  const [year, setYear] = useState(now.year());
+  const months = useQuery({ queryKey: [kind, "months", year], queryFn: () => cfg.fetch(year) });
+  const [keyword, setKeyword] = useState("");
+  const { isClosed } = useArchive();
+  const archived = isClosed(year);
 
   const list = useMemo(
     () =>
       [...(months.data || [])]
-        .filter((c) => (year === "all" ? true : c.caseYear === Number(year)))
         .filter((c) => c.caseCode.toLowerCase().includes(keyword.trim().toLowerCase()))
         .sort((a, b) => b.caseYear - a.caseYear || b.caseMonth - a.caseMonth),
-    [months.data, year, keyword],
+    [months.data, keyword],
   );
 
   return (
@@ -110,11 +108,21 @@ export default function CaseMonthList({ kind, onOpen }: { kind: Kind; onOpen: (m
 
       <Card styles={{ body: { padding: 16 } }} style={{ marginBottom: 16 }}>
         <Flex wrap gap={12} justify="space-between" align="center">
-          <Segmented
-            value={year}
-            onChange={(v) => setYear(String(v))}
-            options={[{ value: "all", label: "Tất cả" }, ...years.map((y) => ({ value: String(y), label: `Năm ${y}` }))]}
-          />
+          <Space.Compact>
+            <Button icon={<LeftOutlined />} onClick={() => setYear((y) => y - 1)} />
+            <DatePicker
+              popupAlign={POPUP_FIT}
+              picker="year"
+              value={dayjs().year(year)}
+              allowClear={false}
+              format="[Năm] YYYY"
+              onChange={(d) => d && setYear(d.year())}
+              disabledDate={(d) => d.year() > now.year()}
+              style={{ width: 130 }}
+            />
+            <Button icon={<RightOutlined />} disabled={year >= now.year()} onClick={() => setYear((y) => y + 1)} />
+            {year !== now.year() && <Button onClick={() => setYear(now.year())}>Năm nay</Button>}
+          </Space.Compact>
           <Input
             allowClear
             prefix={<SearchOutlined />}
@@ -125,6 +133,21 @@ export default function CaseMonthList({ kind, onOpen }: { kind: Kind; onOpen: (m
           />
         </Flex>
       </Card>
+
+      {archived && (
+        <Alert
+          type="info"
+          showIcon
+          icon={<InboxOutlined />}
+          style={{ marginBottom: 16 }}
+          message={`Năm ${year} đã chốt sổ — dữ liệu lưu trữ, chỉ xem`}
+          description={
+            kind === "professional"
+              ? "Hồ sơ còn “Đang chờ” vẫn cập nhật tiến độ được."
+              : "Biên bản còn thiếu hồ sơ thanh toán vẫn bổ sung được."
+          }
+        />
+      )}
 
       {months.isLoading ? (
         <Row gutter={[16, 16]}>
@@ -161,6 +184,11 @@ export default function CaseMonthList({ kind, onOpen }: { kind: Kind; onOpen: (m
                       {isCurrent && (
                         <Tag color="purple" bordered={false} style={{ margin: 0 }}>
                           Tháng hiện tại
+                        </Tag>
+                      )}
+                      {archived && (
+                        <Tag icon={<InboxOutlined />} bordered={false} style={{ margin: 0 }}>
+                          Lưu trữ
                         </Tag>
                       )}
                       <ArrowButton onClick={() => onOpen(c.caseMonth, c.caseYear)} />

@@ -69,7 +69,8 @@ export default function App() {
           }
         >
           <Route path="/" element={page(<Dashboard />)} />
-          <Route path="/tasks" element={page(<Tasks />)} />
+          <Route path="/tasks" element={page(<Tasks key="TM" module="TM" />)} />
+          <Route path="/expertise" element={page(<Tasks key="GD" module="GD" />)} />
           <Route path="/professional" element={page(<Professional />)} />
           <Route path="/autopsy" element={page(<Autopsy />)} />
           <Route path="/statistics" element={page(<Statistics />)} />

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Alert, Button, Card, Col, DatePicker, Empty, Flex, Input, Progress, Row, Segmented, Skeleton, Space, Table, Tag, Typography } from "antd";
 import {
   BarChartOutlined,
+  FileExcelOutlined,
   ClockCircleOutlined,
   FileDoneOutlined,
   FileTextOutlined,
@@ -19,6 +20,7 @@ import { RankList, TrendChart } from "@/components/charts";
 import ProfileDrawer from "@/components/ProfileDrawer";
 import OfficerStats from "@/components/OfficerStats";
 import { useAuth } from "@/auth/AuthContext";
+import ReportExportModal from "@/components/ReportExportModal";
 import { useStatistics, type StatPeriod } from "@/hooks/useStatistics";
 import { matches } from "@/utils/format";
 import type { IUserStatistic } from "@/types";
@@ -39,7 +41,8 @@ const sum = (rows: IUserStatistic[], f: (r: IUserStatistic) => number) => rows.r
 
 export default function Statistics() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
+  const [reportOpen, setReportOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("month");
   const [month, setMonth] = useState(dayjs());
   const [year, setYear] = useState(dayjs().year());
@@ -97,7 +100,17 @@ export default function Statistics() {
 
   return (
     <>
-      <PageHeader title="Thống kê" subtitle={`Kết quả công tác của cán bộ ${periodText}`} />
+      <PageHeader
+        title="Thống kê"
+        subtitle={`Kết quả công tác của cán bộ ${periodText}`}
+        extra={
+          isAdmin && (
+            <Button type="primary" icon={<FileExcelOutlined />} onClick={() => setReportOpen(true)}>
+              Xuất báo cáo Excel
+            </Button>
+          )
+        }
+      />
 
       {/* ----- Chọn kỳ thống kê ----- */}
       <Card styles={{ body: { padding: 16 } }} style={{ marginBottom: 16 }}>
@@ -344,11 +357,18 @@ export default function Statistics() {
                 ),
               },
               {
-                title: "Tham mưu (văn bản)",
+                title: "Tham mưu, tổng hợp",
                 width: 160,
                 align: "right",
                 sorter: (a, b) => a.tongQuan.thamMuuVanBan - b.tongQuan.thamMuuVanBan,
                 render: (_, r) => r.tongQuan.thamMuuVanBan,
+              },
+              {
+                title: "Giám định",
+                width: 120,
+                align: "right",
+                sorter: (a, b) => (a.tongQuan.giamDinh || 0) - (b.tongQuan.giamDinh || 0),
+                render: (_, r) => r.tongQuan.giamDinh || 0,
               },
               {
                 title: "Chậm / không hoàn thành",
@@ -363,6 +383,7 @@ export default function Statistics() {
       </Card>
 
       <ProfileDrawer userId={profileId} onClose={() => setProfileId(null)} />
+      <ReportExportModal open={reportOpen} onClose={() => setReportOpen(false)} />
     </>
   );
 }

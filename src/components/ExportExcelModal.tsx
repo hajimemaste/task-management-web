@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { App, Col, DatePicker, Flex, Form, Input, Modal, Row, Select, Spin, Switch, Typography } from "antd";
+import { App, Button, Col, DatePicker, Flex, Form, Input, Modal, Row, Select, Spin, Switch, Typography } from "antd";
 import { CheckOutlined, FileExcelOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { useAuth } from "@/auth/AuthContext";
@@ -55,6 +55,53 @@ const describeRange = (f: ExportField, v: unknown) => {
   const fmt = f.type === "monthRange" ? "MM/YYYY" : "DD/MM/YYYY";
   const unit = f.type === "monthRange" ? "tháng " : "";
   return a.format(fmt) === b.format(fmt) ? `${unit}${a.format(fmt)}` : `Từ ${unit}${a.format(fmt)} đến ${unit}${b.format(fmt)}`;
+};
+
+/** Các mốc thời gian chọn nhanh trong 1 năm: [nhãn, tháng bắt đầu, tháng kết thúc] (0-11) */
+const PERIODS: [string, number, number][] = [
+  ["Quý I", 0, 2],
+  ["Quý II", 3, 5],
+  ["Quý III", 6, 8],
+  ["Quý IV", 9, 11],
+  ["6 tháng đầu năm", 0, 5],
+  ["6 tháng cuối năm", 6, 11],
+  ["Cả năm", 0, 11],
+];
+
+/** Chọn nhanh kỳ báo cáo theo tháng / quý / 6 tháng / năm (ghi vào ô khoảng tháng) */
+const PeriodQuickPick = ({ value, onPick }: { value?: [Dayjs, Dayjs]; onPick: (v: [Dayjs, Dayjs]) => void }) => {
+  const year = value?.[0]?.year() ?? dayjs().year();
+  const isActive = (from: number, to: number) =>
+    !!value?.[0] &&
+    !!value?.[1] &&
+    value[0].year() === year &&
+    value[1].year() === year &&
+    value[0].month() === from &&
+    value[1].month() === to;
+  const pick = (y: number, from: number, to: number) =>
+    onPick([dayjs().year(y).month(from).startOf("month"), dayjs().year(y).month(to).startOf("month")]);
+  const years = Array.from({ length: 6 }, (_, i) => dayjs().year() - i);
+  return (
+    <Flex wrap gap={6} align="center" style={{ marginTop: -12, marginBottom: 16 }}>
+      <Select
+        size="small"
+        value={year}
+        style={{ width: 92 }}
+        options={years.map((y) => ({ value: y, label: `Năm ${y}` }))}
+        onChange={(y) => {
+          // Giữ nguyên mốc đang chọn, chỉ đổi năm
+          const from = value?.[0]?.month() ?? 0;
+          const to = value?.[1] && value[1].year() === value[0].year() ? value[1].month() : from;
+          pick(y, from, to);
+        }}
+      />
+      {PERIODS.map(([label, from, to]) => (
+        <Button key={label} size="small" type={isActive(from, to) ? "primary" : "default"} onClick={() => pick(year, from, to)}>
+          {label}
+        </Button>
+      ))}
+    </Flex>
+  );
 };
 
 /** Lưới ô chọn cột: bấm cả ô để bật/tắt (dùng như input của Form.Item) */
@@ -244,6 +291,16 @@ export default function ExportExcelModal<T>(props: Props<T>) {
                   />
                 )}
               </Form.Item>
+              {f.type === "monthRange" && (
+                <Form.Item noStyle shouldUpdate={(a, b) => a[f.name] !== b[f.name]}>
+                  {() => (
+                    <PeriodQuickPick
+                      value={form.getFieldValue(f.name)}
+                      onPick={(v) => form.setFieldValue(f.name, v)}
+                    />
+                  )}
+                </Form.Item>
+              )}
             </Col>
           ))}
         </Row>

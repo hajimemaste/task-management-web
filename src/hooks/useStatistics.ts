@@ -45,7 +45,7 @@ export const mergeStats = (list: IStatistics[]): IStatistics => {
         users.set(r.userId, { ...r, tongQuan: { ...r.tongQuan } });
         return;
       }
-      (Object.keys(cur.tongQuan) as (keyof IUserStatistic["tongQuan"])[]).forEach((k) => (cur.tongQuan[k] += r.tongQuan[k] || 0));
+      (Object.keys(cur.tongQuan) as (keyof IUserStatistic["tongQuan"])[]).forEach((k) => (cur.tongQuan[k] = (cur.tongQuan[k] || 0) + (r.tongQuan[k] || 0)));
     });
   });
   return { totalHs, totalTask, result: [...users.values()] };
@@ -72,7 +72,7 @@ export const computeStats = (
   const inRange = (v?: string | null) => !!v && !dayjs(v).isBefore(start) && !dayjs(v).isAfter(end);
 
   const map = new Map<string, IUserStatistic>(
-    users.map((u) => [u.userId, { ...u, tongQuan: { thamGiaVuViec: 0, tongHoSo: 0, hoanThanhHoSo: 0, thamMuuVanBan: 0, treHan: 0 } }]),
+    users.map((u) => [u.userId, { ...u, tongQuan: { thamGiaVuViec: 0, tongHoSo: 0, hoanThanhHoSo: 0, thamMuuVanBan: 0, giamDinh: 0, treHan: 0 } }]),
   );
   let totalHs = 0;
   let totalTask = 0;
@@ -106,7 +106,8 @@ export const computeStats = (
     t.assignments.forEach((a) => {
       const u = map.get(refId(a.userId));
       if (!u) return;
-      if (done) u.tongQuan.thamMuuVanBan++;
+      if (done && t.module === "GD") u.tongQuan.giamDinh = (u.tongQuan.giamDinh || 0) + 1;
+      else if (done) u.tongQuan.thamMuuVanBan++;
       if (late) u.tongQuan.treHan++;
     });
   });

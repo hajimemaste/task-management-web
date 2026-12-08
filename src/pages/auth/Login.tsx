@@ -7,7 +7,7 @@ import { getErrorMessage } from "@/api/http";
 import AuthShell from "./AuthShell";
 
 export default function Login() {
-  const { user, login, loginWithGoogle } = useAuth();
+  const { user, loading: authLoading, login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const notice = (location.state as { notice?: string } | null)?.notice;
@@ -15,6 +15,8 @@ export default function Login() {
   const [info, setInfo] = useState(notice || "");
   const [loading, setLoading] = useState<"email" | "google" | null>(null);
 
+  // Đang kiểm tra phiên đăng nhập cũ: chỉ hiện nền, tránh form hiện lên rồi biến mất ngay (nhìn như bị nháy)
+  if (authLoading) return <div className="login-page" />;
   if (user) return <Navigate to="/" replace />;
 
   const goNext = () => {

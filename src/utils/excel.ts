@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import type { Worksheet } from "exceljs";
+import type { Workbook, Worksheet } from "exceljs";
 import logoUrl from "@/assets/logo.png";
 
 export const downloadBlob = (blob: Blob, filename: string) => {
@@ -115,16 +115,53 @@ const put = (
  * bảng dữ liệu (tô xen kẽ, lọc nhanh, cố định tiêu đề), dòng tổng cộng và chữ ký.
  */
 export const exportReport = async <T,>(r: ExcelReport<T>) => {
+  const wb = await newWorkbook(r.title, r.author);
+  await addReportSheet(wb, r);
+  const buf = await wb.xlsx.writeBuffer();
+  downloadBlob(new Blob([buf], { type: XLSX_MIME }), r.filename);
+};
+
+export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+const newWorkbook = async (title: string, author?: string) => {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  wb.creator = r.author || BRAND;
+  wb.creator = author || BRAND;
   wb.company = BRAND;
-  wb.title = r.title;
+  wb.title = title;
   wb.created = new Date();
+  return wb;
+};
 
+/** 1 sheet của file nhiều sheet (VD: mỗi tháng 1 sheet, mỗi tab 1 sheet) */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type ExcelSheet = Omit<ExcelReport<any>, "filename">;
+
+/** Tên sheet hợp lệ của Excel: ≤ 31 ký tự, không chứa : \ / ? * [ ], không trùng */
+const safeSheetName = (wb: Workbook, name: string) => {
+  const base = name.replace(/[:\\/?*[\]]/g, "-").slice(0, 31) || "Sheet";
+  let out = base;
+  for (let i = 2; wb.getWorksheet(out); i++) out = `${base.slice(0, 27)} (${i})`;
+  return out;
+};
+
+/** File Excel nhiều sheet → ArrayBuffer (để tải về hoặc đóng gói zip) */
+export const buildWorkbook = async (title: string, sheets: ExcelSheet[], author?: string) => {
+  const wb = await newWorkbook(title, author);
+  for (const sh of sheets) await addReportSheet(wb, sh);
+  if (!sheets.length) wb.addWorksheet("Trống");
+  return wb.xlsx.writeBuffer();
+};
+
+export const exportWorkbook = async (filename: string, title: string, sheets: ExcelSheet[], author?: string) => {
+  const buf = await buildWorkbook(title, sheets, author);
+  downloadBlob(new Blob([buf], { type: XLSX_MIME }), filename);
+};
+
+const addReportSheet = async <T,>(wb: Workbook, r: Omit<ExcelReport<T>, "filename">) => {
   const cols = [{ key: "__stt", header: "STT", width: 6, align: "center" as const, value: (_: T, i: number) => i + 1 }, ...r.columns];
   const N = Math.max(cols.length, 6);
-  const ws = wb.addWorksheet(r.sheetName.slice(0, 31), {
+  const ws = wb.addWorksheet(safeSheetName(wb, r.sheetName), {
     views: [{ showGridLines: false }],
     pageSetup: {
       paperSize: 9,
@@ -298,8 +335,6 @@ export const exportReport = async <T,>(r: ExcelReport<T>) => {
     if (r.author) put(ws, row + 6, sc, N, r.author, { size: 10, bold: true, align: "center", color: C.navy });
   }
 
-  const buf = await wb.xlsx.writeBuffer();
-  downloadBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), r.filename);
 };
 
 /** Tên file an toàn: bỏ dấu & ký tự lạ */

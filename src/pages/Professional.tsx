@@ -3,7 +3,9 @@ import { useSearchParams } from "react-router-dom";
 import CaseMonthList from "@/components/CaseMonthList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Alert,
   App,
+  AutoComplete,
   Button,
   Card,
   Col,
@@ -15,6 +17,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Radio,
   Row,
   Select,
   Space,
@@ -32,6 +35,7 @@ import {
   EditOutlined,
   ExclamationCircleOutlined,
   FileSearchOutlined,
+  InboxOutlined,
   MoreOutlined,
   PictureOutlined,
   PlusOutlined,
@@ -40,28 +44,15 @@ import dayjs, { type Dayjs } from "dayjs";
 import { professionalApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
 import { ExpandableText, MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns, POPUP_FIT } from "@/components/common";
-import { CASE_PROGRESS, CASE_TYPE, DONE_PROGRESS, OPTIONS } from "@/constants";
-import { useActiveUsers } from "@/hooks/useUsers";
-import { DATE_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
+import { CASE_INVOLVEMENT, CASE_PROGRESS, CASE_TYPE, DONE_PROGRESS, OPTIONS, RECORD_PARTS, WARDS } from "@/constants";
+import { useArchive } from "@/hooks/useArchive";
+import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
+import { professionalColumns, recordNames } from "@/utils/reportColumns";
 import ExportExcelModal, { monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
-import { fmtDate, toNoonISO } from "@/utils/format";
+import { fmtDate, refId, toNoonISO } from "@/utils/format";
 import { useAuth } from "@/auth/AuthContext";
 import type { IProfessionalItem } from "@/types";
 
-const EXPORT_COLUMNS: ExcelColumn<IProfessionalItem>[] = [
-  { key: "workDate", header: "Ngày làm", width: 13, align: "center", numFmt: DATE_FMT, value: (i) => xlDate(i.workDate) },
-  { key: "content", header: "Nội dung vụ việc", width: 54, value: (i) => i.content },
-  { key: "traces", header: "Dấu vết", width: 28, value: (i) => i.traces },
-  { key: "caseType", header: "Loại vụ việc", width: 16, align: "center", value: (i) => CASE_TYPE[i.caseType]?.label ?? i.caseType },
-  { key: "officers", header: "Cán bộ thực hiện", width: 26, value: (i) => (i.officers || []).map((o) => o?.name).filter(Boolean).join(", ") },
-  { key: "participants", header: "Cán bộ tham gia", width: 24, value: (i) => i.participants },
-  { key: "unit", header: "Đơn vị", width: 18, align: "center", value: (i) => i.unit },
-  { key: "progress", header: "Tiến độ", width: 24, value: (i) => CASE_PROGRESS[i.progress]?.label ?? i.progress },
-  { key: "imageCount", header: "Số ảnh", width: 10, align: "center", numFmt: "#,##0", total: "sum", value: (i) => (i.hasImages ? i.imageCount || 0 : null) },
-  { key: "deadline", header: "Hạn nộp", width: 13, align: "center", numFmt: DATE_FMT, value: (i) => xlDate(i.submissionDeadline) },
-  { key: "completedAt", header: "Ngày hoàn thành", width: 14, align: "center", numFmt: DATE_FMT, value: (i) => (DONE_PROGRESS.includes(i.progress) ? xlDate(i.completedAt) : null) },
-  { key: "note", header: "Ghi chú", width: 24, value: (i) => i.note },
-];
 
 const { Text } = Typography;
 
@@ -105,6 +96,8 @@ function ProfessionalMonth() {
   const [deadlineFor, setDeadlineFor] = useState<IProfessionalItem | null>(null);
   const [exporting, setExporting] = useState(false); // popup xuất Excel
   const { options: userOptions } = useActiveUsers();
+  const nameMap = useUserNameMap();
+  const columnsForExport = useMemo(() => professionalColumns(nameMap), [nameMap]);
 
   const m = month.month() + 1;
   const y = month.year();
@@ -114,7 +107,11 @@ function ProfessionalMonth() {
     return () => clearTimeout(t);
   }, [keyword]);
 
-  const months = useQuery({ queryKey: ["professional", "months"], queryFn: professionalApi.months });
+  const months = useQuery({ queryKey: ["professional", "months", y], queryFn: () => professionalApi.months(y) });
+  // Năm đã chốt sổ: chỉ xem; hồ sơ còn "Đang chờ" vẫn sửa được (backend kiểm tra lại)
+  const { isClosed } = useArchive();
+  const locked = isClosed(y);
+  const canEdit = (i: IProfessionalItem) => !locked || i.progress === "PENDING";
   const monthCase = months.data?.find((c) => c.caseMonth === m && c.caseYear === y);
 
   const filters = { month: m, year: y, keyword: debounced || undefined, caseTypes, progressList, officerIds, hasImages };
@@ -194,12 +191,25 @@ function ProfessionalMonth() {
                 Xuất Excel
               </Button>
             )}
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>
-              Thêm hồ sơ
-            </Button>
+            {!locked && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>
+                Thêm hồ sơ
+              </Button>
+            )}
           </>
         }
       />
+
+      {locked && (
+        <Alert
+          type="info"
+          showIcon
+          icon={<InboxOutlined />}
+          style={{ marginBottom: 16 }}
+          message={`Năm ${y} đã chốt sổ — dữ liệu lưu trữ, chỉ xem`}
+          description="Hồ sơ còn “Đang chờ” vẫn cập nhật được (tiến độ, hạn nộp…). Không thêm mới, không xoá."
+        />
+      )}
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}>
@@ -276,9 +286,25 @@ function ProfessionalMonth() {
           pagination={{ pageSize: 15, showTotal: (t) => `${t} hồ sơ`, hideOnSinglePage: true }}
           rowClassName={(i) => (deadlineInfo(i)?.late && !deadlineInfo(i)?.done ? "row-overdue" : "")}
           locale={{ emptyText: <Empty description={hasFilter ? "Không có hồ sơ phù hợp" : "Tháng này chưa có hồ sơ"} /> }}
-          onRow={(i) => ({ onDoubleClick: () => setEditing(i) })}
+          onRow={(i) => ({ onDoubleClick: () => canEdit(i) && setEditing(i) })}
           columns={stackColumns([
-            { title: "Ngày", dataIndex: "workDate", width: 112, fixed: "left", className: "nowrap", render: fmtDate },
+            {
+              title: "Ngày",
+              dataIndex: "workDate",
+              width: 112,
+              fixed: "left",
+              className: "nowrap",
+              render: (v: string, i) => (
+                <div>
+                  <div>{fmtDate(v)}</div>
+                  {i.involvement && (
+                    <Text type={i.involvement === "DIRECT" ? undefined : "secondary"} style={{ fontSize: 12 }}>
+                      {CASE_INVOLVEMENT[i.involvement]?.label}
+                    </Text>
+                  )}
+                </div>
+              ),
+            },
             {
               title: "Nội dung",
               dataIndex: "content",
@@ -293,7 +319,35 @@ function ProfessionalMonth() {
             { title: "Dấu vết", dataIndex: "traces", width: 200, ellipsis: true, render: (v) => v || "—" },
             { title: "Loại vụ", dataIndex: "caseType", width: 130, render: (v) => <MetaTag meta={CASE_TYPE[v as keyof typeof CASE_TYPE]} /> },
             { title: "Cán bộ", dataIndex: "officers", width: 190, render: (o) => <OfficerTags officers={o} /> },
-            { title: "Đơn vị", dataIndex: "unit", width: 160, ellipsis: true, render: (v) => v || "—" },
+            {
+              title: "Làm hồ sơ",
+              width: 200,
+              render: (_, i) => {
+                const lines = RECORD_PARTS.map((p) => ({ p, names: recordNames(i, p.key, nameMap) })).filter((l) => l.names.length);
+                if (!lines.length) return <Text type="secondary">—</Text>;
+                return (
+                  <div style={{ fontSize: 12, lineHeight: 1.5 }}>
+                    {lines.map(({ p, names }) => (
+                      <div key={p.key}>
+                        <Text type="secondary" title={p.label}>{p.short}:</Text> {names.join(", ")}
+                      </div>
+                    ))}
+                  </div>
+                );
+              },
+            },
+            {
+              title: "Đơn vị / Địa bàn",
+              dataIndex: "unit",
+              width: 160,
+              ellipsis: true,
+              render: (v, i) => (
+                <div>
+                  <div>{v || "—"}</div>
+                  {i.ward && <Text type="secondary" style={{ fontSize: 12 }}>{i.ward}</Text>}
+                </div>
+              ),
+            },
             {
               title: "Tiến độ",
               dataIndex: "progress",
@@ -333,7 +387,8 @@ function ProfessionalMonth() {
               title: "",
               width: 56,
               fixed: "right",
-              render: (_, i) => (
+              render: (_, i) =>
+                !canEdit(i) ? null : (
                 <Dropdown
                   trigger={["click"]}
                   menu={{
@@ -341,8 +396,9 @@ function ProfessionalMonth() {
                       { key: "edit", icon: <EditOutlined />, label: "Sửa" },
                       // Đặt hạn nộp chỉ dành cho admin (giống app, backend requireAdmin)
                       ...(isAdmin ? [{ key: "deadline", icon: <CalendarOutlined />, label: "Đặt hạn nộp" }] : []),
-                      { type: "divider" },
-                      { key: "delete", icon: <DeleteOutlined />, label: "Xoá", danger: true },
+                      ...(locked
+                        ? []
+                        : [{ type: "divider" as const }, { key: "delete", icon: <DeleteOutlined />, label: "Xoá", danger: true }]),
                     ],
                     onClick: ({ key }) => {
                       if (key === "edit") setEditing(i);
@@ -362,6 +418,7 @@ function ProfessionalMonth() {
       <ProfessionalForm
         item={editing}
         defaultDate={month.isSame(dayjs(), "month") ? dayjs() : month.startOf("month")}
+        wardSuggestions={monthAll.data}
         onClose={() => setEditing(null)}
         onSaved={invalidate}
       />
@@ -403,8 +460,8 @@ function ProfessionalMonth() {
           hasImages: hasImages === undefined ? undefined : hasImages ? "yes" : "no",
           keyword: debounced || undefined,
         }}
-        columns={EXPORT_COLUMNS}
-        hiddenColumns={["completedAt", "note"]}
+        columns={columnsForExport}
+        hiddenColumns={["completedAt", "note", "rec_report", "rec_diagram", "rec_photos"]}
         load={loadExport}
         summary={(rows) => {
           const done = rows.filter((i) => DONE_PROGRESS.includes(i.progress)).length;
@@ -424,17 +481,25 @@ function ProfessionalMonth() {
 function ProfessionalForm({
   item,
   defaultDate,
+  wardSuggestions,
   onClose,
   onSaved,
 }: {
   item: IProfessionalItem | null | "new";
   defaultDate: Dayjs;
+  /** Các dòng đã có — gợi ý địa bàn khi chưa có danh sách 40 phường/xã */
+  wardSuggestions?: IProfessionalItem[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [form] = Form.useForm();
   const { message } = App.useApp();
   const { options } = useActiveUsers();
+  const { disabledClosedDate } = useArchive();
+  const wardOptions = useMemo(() => {
+    const names = WARDS.length ? WARDS : [...new Set((wardSuggestions || []).map((i) => i.ward?.trim()).filter((w): w is string => !!w))].sort();
+    return names.map((w) => ({ value: w }));
+  }, [wardSuggestions]);
   const [saving, setSaving] = useState(false);
   const isEdit = !!item && item !== "new";
   const hasImages = Form.useWatch("hasImages", form);
@@ -449,6 +514,11 @@ function ProfessionalForm({
         ...item,
         workDate: dayjs(item.workDate),
         officers: item.officers.map((o) => o._id),
+        recordOfficers: {
+          report: (item.recordOfficers?.report || []).map(refId),
+          diagram: (item.recordOfficers?.diagram || []).map(refId),
+          photos: (item.recordOfficers?.photos || []).map(refId),
+        },
       });
     }
   }, [item, form, defaultDate]);
@@ -463,8 +533,15 @@ function ProfessionalForm({
         content: v.content.trim(),
         traces: v.traces || "",
         unit: v.unit || "",
+        ward: v.ward?.trim() || "",
         note: v.note || "",
         imageCount: v.hasImages ? v.imageCount || 0 : 0,
+        involvement: v.involvement ?? null,
+        recordOfficers: {
+          report: v.recordOfficers?.report || [],
+          diagram: v.recordOfficers?.diagram || [],
+          photos: v.recordOfficers?.photos || [],
+        },
       };
       if (isEdit) await professionalApi.update((item as IProfessionalItem)._id, payload);
       else await professionalApi.add(payload);
@@ -494,17 +571,34 @@ function ProfessionalForm({
         <Row gutter={12}>
           <Col xs={24} sm={8}>
             <Form.Item name="workDate" label="Ngày làm" rules={[{ required: true, message: "Chọn ngày" }]}>
-              <DatePicker popupAlign={POPUP_FIT} format="DD/MM/YYYY" style={{ width: "100%" }} />
+              <DatePicker popupAlign={POPUP_FIT} format="DD/MM/YYYY" style={{ width: "100%" }} disabledDate={disabledClosedDate} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={8}>
-            <Form.Item name="caseType" label="Loại vụ" rules={[{ required: true, message: "Chọn loại vụ" }]}>
-              <Select options={OPTIONS.caseType} placeholder="Chọn loại vụ" />
+            <Form.Item name="involvement" label="Hỗ trợ / Trực tiếp">
+              <Radio.Group options={OPTIONS.caseInvolvement} optionType="button" />
             </Form.Item>
           </Col>
           <Col xs={24} sm={8}>
             <Form.Item name="unit" label="Đơn vị">
               <Input placeholder="VD: CA phường…" />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Row gutter={12}>
+          <Col xs={24} sm={14}>
+            <Form.Item name="caseType" label="Loại vụ" rules={[{ required: true, message: "Chọn loại vụ" }]}>
+              <Select options={OPTIONS.caseType} placeholder="Chọn loại vụ" showSearch optionFilterProp="label" />
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={10}>
+            <Form.Item name="ward" label="Địa bàn (phường/xã)">
+              <AutoComplete
+                options={wardOptions}
+                allowClear
+                placeholder="Chọn hoặc nhập phường/xã"
+                filterOption={(input, o) => String(o?.value ?? "").toLowerCase().includes(input.trim().toLowerCase())}
+              />
             </Form.Item>
           </Col>
         </Row>
@@ -520,6 +614,18 @@ function ProfessionalForm({
         <Form.Item name="participants" label="Người tham gia khác">
           <Input placeholder="Tên người tham gia ngoài hệ thống" />
         </Form.Item>
+        <Typography.Text strong style={{ display: "block", marginBottom: 8 }}>
+          Cán bộ làm hồ sơ
+        </Typography.Text>
+        <Row gutter={12}>
+          {RECORD_PARTS.map((p) => (
+            <Col xs={24} sm={8} key={p.key}>
+              <Form.Item name={["recordOfficers", p.key]} label={p.label}>
+                <Select mode="multiple" allowClear options={options} optionFilterProp="label" placeholder="Chọn cán bộ" maxTagCount="responsive" />
+              </Form.Item>
+            </Col>
+          ))}
+        </Row>
         <Row gutter={12}>
           <Col xs={24} sm={12}>
             <Form.Item name="progress" label="Tiến độ">

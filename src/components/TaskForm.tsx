@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { App, DatePicker, Form, Input, Modal, Progress, Select, Typography, Upload } from "antd";
+import { App, AutoComplete, DatePicker, Form, Input, Modal, Progress, Radio, Select, Typography, Upload } from "antd";
 import { InboxOutlined } from "@ant-design/icons";
 import type { UploadFile } from "antd";
 import dayjs from "dayjs";
@@ -10,8 +10,9 @@ import { OPTIONS } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
 import { refId, toNoonISO } from "@/utils/format";
 import { useAuth } from "@/auth/AuthContext";
+import { useArchive } from "@/hooks/useArchive";
 import { POPUP_FIT } from "@/components/common";
-import type { ITask, TaskCategory } from "@/types";
+import type { ITask, TaskCategory, TaskModule } from "@/types";
 
 const MAX_SIZE = 20 * 1024 * 1024; // giới hạn của backend (multer)
 
@@ -21,10 +22,16 @@ const newFolder = () => `/tasks/${Date.now()}-${Math.random().toString(36).slice
 export default function TaskForm({
   open,
   task,
+  module = "TM",
+  unitSuggestions = [],
   onClose,
 }: {
   open: boolean;
   task?: ITask | null;
+  /** Tab đang mở; khi sửa thì theo module của chính task */
+  module?: TaskModule;
+  /** Gợi ý "Đơn vị trưng cầu" từ các việc đã nhập (module GD) */
+  unitSuggestions?: string[];
   onClose: () => void;
 }) {
   const [form] = Form.useForm();
@@ -36,7 +43,11 @@ export default function TaskForm({
   const [progress, setProgress] = useState<number | null>(null);
   const isEdit = !!task;
   const { isAdmin } = useAuth();
-  const createLabel = isAdmin ? "Giao nhiệm vụ" : "Tạo nhiệm vụ";
+  const { disabledClosedDate } = useArchive();
+  const mod: TaskModule = task ? (task.module === "GD" ? "GD" : "TM") : module;
+  const isGd = mod === "GD";
+  const noun = isGd ? "việc giám định" : "nhiệm vụ";
+  const createLabel = isAdmin ? `Giao ${noun}` : `Tạo ${noun}`;
 
   useEffect(() => {
     if (!open) return;
@@ -48,6 +59,8 @@ export default function TaskForm({
         title: task.title,
         description: task.description,
         category: task.category,
+        level: task.level,
+        requestingUnit: task.requestingUnit,
         deadline: dayjs(task.deadline),
         userIds: task.assignments.map((a) => refId(a.userId)),
       });
@@ -79,11 +92,15 @@ export default function TaskForm({
         deadline: toNoonISO(v.deadline),
         attachments: folder,
         userIds: v.userIds,
+        ...(isGd
+          ? { requestingUnit: v.requestingUnit?.trim() || "" }
+          : { level: v.level ?? null }),
+        ...(isEdit ? {} : { module: mod }),
       };
       if (isEdit) await taskApi.update(task!._id, payload);
       else await taskApi.create(payload);
 
-      message.success(isEdit ? "Đã cập nhật nhiệm vụ" : isAdmin ? "Đã giao nhiệm vụ" : "Đã tạo nhiệm vụ");
+      message.success(isEdit ? `Đã cập nhật ${noun}` : isAdmin ? `Đã giao ${noun}` : `Đã tạo ${noun}`);
       qc.invalidateQueries({ queryKey: ["tasks"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["dropbox"] });
@@ -99,7 +116,7 @@ export default function TaskForm({
   return (
     <Modal
       open={open}
-      title={isEdit ? "Sửa nhiệm vụ" : `${createLabel} mới`}
+      title={isEdit ? `Sửa ${noun}` : `${createLabel} mới`}
       onCancel={() => !saving && onClose()}
       onOk={submit}
       okText={isEdit ? "Lưu thay đổi" : createLabel}
@@ -111,14 +128,14 @@ export default function TaskForm({
       <Form form={form} layout="vertical" requiredMark="optional" style={{ marginTop: 12 }}>
         <Form.Item
           name="title"
-          label="Tên nhiệm vụ"
+          label={isGd ? "Nội dung giám định" : "Tên nhiệm vụ"}
           rules={[
-            { required: true, whitespace: true, message: "Vui lòng nhập tên nhiệm vụ" },
+            { required: true, whitespace: true, message: isGd ? "Vui lòng nhập nội dung" : "Vui lòng nhập tên nhiệm vụ" },
             { min: 3, message: "Tối thiểu 3 ký tự" },
             { max: 200, message: "Tối đa 200 ký tự" },
           ]}
         >
-          <Input placeholder="VD: Báo cáo công tác tháng" showCount maxLength={200} />
+          <Input placeholder={isGd ? "VD: Giám định dấu vết đường vân vụ…" : "VD: Báo cáo công tác tháng"} showCount maxLength={200} />
         </Form.Item>
 
         <Form.Item name="description" label="Mô tả">
@@ -126,17 +143,36 @@ export default function TaskForm({
         </Form.Item>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-          <Form.Item name="category" label="Loại công tác" rules={[{ required: true, message: "Chọn loại công tác" }]}>
-            <Select options={OPTIONS.taskCategory} placeholder="Chọn loại" />
+          <Form.Item
+            name="category"
+            label={isGd ? "Lĩnh vực giám định" : "Loại công tác"}
+            rules={[{ required: true, message: isGd ? "Chọn lĩnh vực" : "Chọn loại công tác" }]}
+          >
+            <Select<TaskCategory> options={isGd ? OPTIONS.gdField : OPTIONS.taskCategory} placeholder={isGd ? "Chọn lĩnh vực" : "Chọn loại"} />
           </Form.Item>
           <Form.Item name="deadline" label="Hạn hoàn thành" rules={[{ required: true, message: "Chọn hạn" }]}>
             <DatePicker popupAlign={POPUP_FIT}
               format="DD/MM/YYYY"
               style={{ width: "100%" }}
-              disabledDate={(d) => !isEdit && d.isBefore(dayjs(), "day")}
+              disabledDate={(d) => (!isEdit && d.isBefore(dayjs(), "day")) || disabledClosedDate(d)}
             />
           </Form.Item>
         </div>
+
+        {isGd ? (
+          <Form.Item name="requestingUnit" label="Đơn vị trưng cầu" rules={[{ max: 200, message: "Tối đa 200 ký tự" }]}>
+            <AutoComplete
+              allowClear
+              placeholder="Nhập tên đơn vị trưng cầu"
+              options={unitSuggestions.map((u) => ({ value: u }))}
+              filterOption={(input, opt) => (opt?.value ?? "").toLowerCase().includes(input.toLowerCase())}
+            />
+          </Form.Item>
+        ) : (
+          <Form.Item name="level" label="Cấp tham mưu">
+            <Radio.Group options={OPTIONS.taskLevel} optionType="button" />
+          </Form.Item>
+        )}
 
         <Form.Item name="userIds" label="Giao cho" rules={[{ required: true, message: "Chọn ít nhất 1 cán bộ" }]}>
           <Select

@@ -15,7 +15,7 @@ import { autopsyApi, professionalApi, statsApi, taskApi, userApi } from "@/api";
 import { MetaTag, MonthSwitcher, PageHeader, StatCard, UserAvatar } from "@/components/common";
 import { HBarChart, TrendChart, RankList } from "@/components/charts";
 import { HeroRingCard, SplitBarCard } from "@/components/highlights";
-import { CASE_TYPE, DONE_PROGRESS, NOTIFICATION_TYPE, TASK_CATEGORY, TASK_STATUS } from "@/constants";
+import { CASE_TYPE, DONE_PROGRESS, NOTIFICATION_TYPE, TASK_CATEGORY, TASK_STATUS, docsComplete } from "@/constants";
 import { fmtDate, fmtMoney, refId, refName } from "@/utils/format";
 import { notificationLink } from "@/utils/notification";
 import { useAuth } from "@/auth/AuthContext";
@@ -108,8 +108,8 @@ export default function Dashboard() {
   );
 
   const auItems = useMemo(() => mine(autopsy.data || []), [autopsy.data, mine]);
-  const unpaid = auItems.filter((i) => i.paymentStatus !== "PAID");
-  const unpaidAmount = unpaid.reduce((s, i) => s + (i.paymentAmount || 0), 0);
+  const missingDocs = auItems.filter((i) => !docsComplete(i));
+  const auAmount = auItems.reduce((s, i) => s + (i.paymentAmount || 0), 0);
 
   // Biểu đồ nhiệm vụ tạo mới: backend nhóm theo "dd/mm" và sắp theo chuỗi → sắp lại theo ngày thật
   const trend = useMemo(() => {
@@ -131,6 +131,8 @@ export default function Dashboard() {
       rankBy === "hoso" ? r.tongQuan.hoanThanhHoSo : rankBy === "nhiemvu" ? r.tongQuan.thamMuuVanBan : r.tongQuan.treHan;
     return [...rows].sort((a, b) => key(b) - key(a));
   }, [stats.data, rankBy]);
+
+  const myStat = useMemo(() => (stats.data?.result || []).find((r) => r.userId === user?._id), [stats.data, user]);
 
   const loadingTop = dashboard.isLoading;
 
@@ -216,13 +218,13 @@ export default function Dashboard() {
                 onClick: () => navigate("/professional"),
               },
               {
-                value: `${auItems.length} vụ · ${unpaid.length} chưa TT`,
+                value: `${auItems.length} vụ · ${missingDocs.length} thiếu hồ sơ TT`,
                 label: "Pháp y",
                 onClick: () => navigate("/autopsy"),
               },
               {
-                value: fmtMoney(unpaidAmount),
-                label: "Tiền khám nghiệm chưa thanh toán",
+                value: fmtMoney(auAmount),
+                label: "Tiền khám nghiệm trong tháng",
                 onClick: () => navigate("/autopsy"),
               },
             ]}
@@ -336,6 +338,8 @@ export default function Dashboard() {
         </Col>
 
         <Col xs={24} xl={14}>
+          {/* Cán bộ chỉ xem kết quả của chính mình; bảng xếp hạng toàn đơn vị chỉ dành cho admin */}
+          {isAdmin ? (
           <Card
             title={`Bảng thành tích cán bộ — tháng ${m}/${y}`}
             className="card-head-wrap"
@@ -372,6 +376,36 @@ export default function Dashboard() {
               </div>
             )}
           </Card>
+          ) : (
+            <Card title={`Kết quả của tôi — tháng ${m}/${y}`}>
+              {stats.isLoading ? (
+                <Skeleton active paragraph={{ rows: 3 }} />
+              ) : (
+                <Row gutter={[12, 12]}>
+                  {[
+                    { label: "Tham gia vụ việc", value: myStat?.tongQuan.thamGiaVuViec ?? 0, color: "#0EA5E9" },
+                    {
+                      label: "Hồ sơ hoàn thành",
+                      value: `${myStat?.tongQuan.hoanThanhHoSo ?? 0}/${myStat?.tongQuan.tongHoSo ?? 0}`,
+                      color: "#10B981",
+                    },
+                    { label: "Tham mưu, tổng hợp", value: myStat?.tongQuan.thamMuuVanBan ?? 0, color: "#6C3BEA" },
+                    { label: "Trợ lý giám định", value: myStat?.tongQuan.giamDinh ?? 0, color: "#F59E0B" },
+                    { label: "Chậm / trễ hạn", value: myStat?.tongQuan.treHan ?? 0, color: "#EF4444" },
+                  ].map((t) => (
+                    <Col xs={12} md={8} key={t.label}>
+                      <div style={{ borderRadius: 12, padding: "12px 14px", background: "var(--bg)" }}>
+                        <div style={{ fontSize: 22, fontWeight: 600, color: t.color }}>{t.value}</div>
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          {t.label}
+                        </Text>
+                      </div>
+                    </Col>
+                  ))}
+                </Row>
+              )}
+            </Card>
+          )}
         </Col>
         <Col span={24}>
           <Card

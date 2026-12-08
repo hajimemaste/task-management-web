@@ -4,6 +4,7 @@ import { App } from "antd";
 import { useQueryClient } from "@tanstack/react-query";
 import { API_URL } from "@/api/http";
 import { notificationApi } from "@/api";
+import { tokenStorage } from "@/auth/tokenStorage";
 
 /**
  * Kết nối socket để nhận thông báo realtime giống app mobile
@@ -21,15 +22,22 @@ export const useRealtime = (userId?: string) => {
       .then((r) => setUnread(r.count || 0))
       .catch(() => {});
 
-    const opts = { auth: { userId }, transports: ["websocket"] };
+    // Backend xác thực socket bằng access token; dùng hàm để mỗi lần reconnect lấy token mới nhất
+    const opts = {
+      auth: (cb: (data: object) => void) => cb({ token: tokenStorage.getAccess() }),
+      transports: ["websocket"],
+    };
     // API_URL rỗng khi chạy dev → kết nối qua proxy của Vite (cùng origin)
     const socket = API_URL ? io(API_URL, opts) : io(opts);
 
-    socket.on("notification:new", (payload: { title?: string; body?: string }) => {
+    // Backend gửi { notifications: [...] } (mỗi người nhận 1 bản ghi, cùng tiêu đề / nội dung)
+    socket.on("notification:new", (payload: { notifications?: { title?: string; body?: string }[] }) => {
+      const first = payload?.notifications?.[0];
+      // Số chưa đọc chính xác đến ngay sau qua "notification:unread"
       setUnread((n) => n + 1);
       notification.info({
-        message: payload?.title || "Thông báo mới",
-        description: payload?.body,
+        message: first?.title || "Thông báo mới",
+        description: first?.body,
         placement: "bottomRight",
       });
       // Dữ liệu có thể đã thay đổi → làm mới các màn hình liên quan

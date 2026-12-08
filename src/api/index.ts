@@ -1,6 +1,7 @@
 import http from "./http";
 import type {
   AccountStatus,
+  IArchiveInfo,
   IAutopsyItem,
   IDashboard,
   IDropboxEntry,
@@ -11,6 +12,7 @@ import type {
   IStatistics,
   ITask,
   ITaskPayload,
+  TaskModule,
   IUser,
 } from "@/types";
 
@@ -104,20 +106,21 @@ export const statsApi = {
 // ================= TASKS =================
 export const taskApi = {
   /** Nhiệm vụ được giao cho mình (theo tháng của hạn hoàn thành) */
-  mine: (month: number, year: number) =>
-    http.get<Wrapped<ITask[]>>("/api/tasks/me", { params: { month, year } }).then((r) => r.data),
+  mine: (month: number, year: number, module?: TaskModule) =>
+    http.get<Wrapped<ITask[]>>("/api/tasks/me", { params: { month, year, module } }).then((r) => r.data),
   accept: (id: string) => http.patch(`/api/tasks/${id}/accept`),
   /** Báo cáo hoàn thành → chờ admin duyệt */
   complete: (id: string) => http.patch(`/api/tasks/${id}/complete`),
   /** Chỉ admin */
-  all: (month: number, year: number) =>
-    http.get<Wrapped<ITask[]>>("/api/tasks", { params: { month, year } }).then((r) => r.data),
+  all: (month: number, year: number, module?: TaskModule) =>
+    http.get<Wrapped<ITask[]>>("/api/tasks", { params: { month, year, module } }).then((r) => r.data),
   filter: (params: {
     status?: string;
     category?: string;
     userId?: string;
     fromDate?: string;
     toDate?: string;
+    module?: TaskModule;
   }) => http.get<Wrapped<ITask[]>>("/api/tasks/filter", { params }).then((r) => r.data),
   detail: (id: string) => http.get<Wrapped<ITask>>(`/api/tasks/${id}`).then((r) => r.data),
   create: (payload: ITaskPayload) =>
@@ -147,8 +150,9 @@ export interface ProfessionalFilter {
 }
 
 export const professionalApi = {
-  months: () =>
-    http.get<Wrapped<IMonthlyCase[]>>("/api/professional-cases").then((r) => r.data),
+  /** Hồ sơ theo tháng của 1 năm (không truyền năm → mọi năm, chỉ app cũ dùng) */
+  months: (year?: number) =>
+    http.get<Wrapped<IMonthlyCase[]>>("/api/professional-cases", { params: { year } }).then((r) => r.data),
   createMonth: (caseMonth: number, caseYear: number) =>
     http
       .post<Wrapped<IMonthlyCase>>("/api/professional-cases", { caseMonth, caseYear })
@@ -191,7 +195,8 @@ export interface AutopsyFilter {
 }
 
 export const autopsyApi = {
-  months: () => http.get<Wrapped<IMonthlyCase[]>>("/api/autopsy-cases").then((r) => r.data),
+  months: (year?: number) =>
+    http.get<Wrapped<IMonthlyCase[]>>("/api/autopsy-cases", { params: { year } }).then((r) => r.data),
   createMonth: (caseMonth: number, caseYear: number) =>
     http
       .post<Wrapped<IMonthlyCase>>("/api/autopsy-cases", { caseMonth, caseYear })
@@ -214,6 +219,13 @@ export const autopsyApi = {
   remove: (itemId: string) => http.delete(`/api/autopsy-cases/item/${itemId}`),
   exportExcel: (caseId: string) =>
     http.get<Blob>(`/api/autopsy-cases/export/${caseId}`, { responseType: "blob" }),
+};
+
+// ================= CHỐT SỔ THEO NĂM =================
+export const archiveApi = {
+  info: () => http.get<Wrapped<IArchiveInfo>>("/api/archive").then((r) => r.data),
+  close: (year: number) => http.post<Wrapped<IArchiveInfo>>("/api/archive/close", { year }).then((r) => r.data),
+  reopen: () => http.post<Wrapped<IArchiveInfo>>("/api/archive/reopen").then((r) => r.data),
 };
 
 // ================= NOTIFICATIONS =================

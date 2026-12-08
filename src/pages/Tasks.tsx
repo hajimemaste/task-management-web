@@ -5,6 +5,7 @@ import {
   App,
   Button,
   Card,
+  DatePicker,
   Descriptions,
   Drawer,
   Dropdown,
@@ -29,20 +30,21 @@ import {
   EditOutlined,
   MoreOutlined,
   PlusOutlined,
-  SearchOutlined, AppstoreOutlined, UserOutlined } from "@ant-design/icons";
+  SearchOutlined, AppstoreOutlined, UserOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { dropboxApi, taskApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
-import { FilterChips, MetaTag, MonthSwitcher, PageHeader, UserAvatar, stackColumns } from "@/components/common";
+import { FilterChips, MetaTag, MonthSwitcher, PageHeader, UserAvatar, stackColumns, POPUP_FIT } from "@/components/common";
 import TaskForm from "@/components/TaskForm";
 import FileList from "@/components/FileList";
-import { ASSIGNMENT_STATUS, OPTIONS, TASK_CATEGORY, TASK_STATUS } from "@/constants";
+import { ASSIGNMENT_STATUS, OPTIONS, TASK_CATEGORY, TASK_LEVEL, TASK_MODULE, TASK_STATUS } from "@/constants";
 import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
 import { fmtDate, fmtDateTime, matches, refId, refName } from "@/utils/format";
-import { DATE_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
+import { taskColumns } from "@/utils/reportColumns";
 import ExportExcelModal, { monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
+import { useArchive } from "@/hooks/useArchive";
 import { useAuth } from "@/auth/AuthContext";
-import type { ITask, TaskStatus } from "@/types";
+import type { ITask, TaskModule, TaskStatus } from "@/types";
 
 const { Text, Paragraph } = Typography;
 
@@ -52,17 +54,32 @@ const daysLeft = (deadline: string) => dayjs(deadline).startOf("day").diff(dayjs
 const myAssignment = (t: ITask, userId?: string) => t.assignments.find((a) => refId(a.userId) === userId);
 /** Quy tắc giống backend: nhận khi phần việc đang chờ nhận; báo cáo khi đã nhận và nhiệm vụ đang thực hiện */
 const canAccept = (t: ITask, userId?: string) => myAssignment(t, userId)?.status === "PENDING";
-const canReport = (t: ITask, userId?: string) => t.status === "ACTIVE" && myAssignment(t, userId)?.status === "ACCEPTED";
+/** Nhiệm vụ đang làm hoặc đã quá hạn (vẫn báo cáo / sửa được, backend tính trễ hạn) */
+const isOpen = (t: ITask) => t.status === "ACTIVE" || t.status === "OVERDUE";
+const canReport = (t: ITask, userId?: string) => isOpen(t) && myAssignment(t, userId)?.status === "ACCEPTED";
 
-export default function Tasks() {
+/** Nhãn khác nhau giữa 2 tab dùng chung trang này */
+const UI: Record<TaskModule, { noun: string; categoryLabel: string; categoryOptions: { value: string; label: string }[] }> = {
+  TM: { noun: "nhiệm vụ", categoryLabel: "Loại công tác", categoryOptions: OPTIONS.taskCategory },
+  GD: { noun: "việc giám định", categoryLabel: "Lĩnh vực", categoryOptions: OPTIONS.gdField },
+};
+
+/** Tab "Công tác tham mưu, tổng hợp" (module TM) và "Trợ lý giám định" (module GD) — cùng cơ chế giao việc */
+export default function Tasks({ module = "TM" }: { module?: TaskModule }) {
+  const ui = UI[module];
+  const isGd = module === "GD";
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const { user, isAdmin } = useAuth();
   const me = user?._id;
   const [params, setParams] = useSearchParams();
   const [month, setMonth] = useState(dayjs());
-  // "Tất cả" chỉ dành cho admin; cán bộ xem nhiệm vụ của mình theo tháng (giống app)
+  // "Cả năm" chỉ dành cho admin; cán bộ xem nhiệm vụ của mình theo tháng (giống app)
   const [scope, setScope] = useState<"month" | "all">(isAdmin && params.get("status") ? "all" : "month");
+  const [year, setYear] = useState(dayjs().year());
+  const { isClosed } = useArchive();
+  /** Việc đã hoàn thành của năm đã chốt sổ: không xoá được (backend cũng chặn) */
+  const canDelete = (t: ITask) => isAdmin && !(t.status === "COMPLETED" && isClosed(t.deadline));
   const [status, setStatus] = useState<TaskStatus | undefined>((params.get("status") as TaskStatus) || undefined);
   const [category, setCategory] = useState<string>();
   const [assignee, setAssignee] = useState<string>();
@@ -82,11 +99,25 @@ export default function Tasks() {
   }, [params]);
 
   const monthQuery = useQuery({
-    queryKey: ["tasks", isAdmin ? "admin" : "mine", m, y],
-    queryFn: () => (isAdmin ? taskApi.all(m, y) : taskApi.mine(m, y)),
+    queryKey: ["tasks", module, isAdmin ? "admin" : "mine", m, y],
+    queryFn: () => (isAdmin ? taskApi.all(m, y, module) : taskApi.mine(m, y, module)),
     enabled: scope === "month",
   });
-  const allQuery = useQuery({ queryKey: ["tasks", "all"], queryFn: () => taskApi.filter({}), enabled: isAdmin && scope === "all" });
+  // "Cả năm": việc có hạn trong năm đang chọn + mọi việc CHƯA XONG của các năm khác
+  // (không tải toàn bộ lịch sử → không chậm dần theo năm)
+  const allQuery = useQuery({
+    queryKey: ["tasks", module, "year", year],
+    queryFn: async () => {
+      const lists = await Promise.all([
+        taskApi.filter({ module, fromDate: `${year}-01-01`, toDate: `${year}-12-31` }),
+        ...(["ACTIVE", "OVERDUE", "PENDING_APPROVAL"] as const).map((status) => taskApi.filter({ module, status })),
+      ]);
+      const map = new Map<string, ITask>();
+      lists.flat().forEach((t) => map.set(t._id, t));
+      return [...map.values()].sort((a, b) => dayjs(a.deadline).valueOf() - dayjs(b.deadline).valueOf());
+    },
+    enabled: isAdmin && scope === "all",
+  });
   const source = useMemo(() => (scope === "month" ? monthQuery.data : allQuery.data) || [], [scope, monthQuery.data, allQuery.data]);
   const loading = scope === "month" ? monthQuery.isLoading : allQuery.isLoading;
 
@@ -96,8 +127,14 @@ export default function Tasks() {
         .filter((t) => !status || t.status === status)
         .filter((t) => !category || t.category === category)
         .filter((t) => !assignee || t.assignments.some((a) => refId(a.userId) === assignee))
-        .filter((t) => matches(keyword, t.title, t.description)),
+        .filter((t) => matches(keyword, t.title, t.description, t.requestingUnit)),
     [source, status, category, assignee, keyword],
+  );
+
+  /** Gợi ý "Đơn vị trưng cầu" từ các việc đã nhập */
+  const unitSuggestions = useMemo(
+    () => [...new Set(source.map((t) => t.requestingUnit?.trim()).filter((u): u is string => !!u))].sort(),
+    [source],
   );
 
   const counts = useMemo(() => {
@@ -124,16 +161,16 @@ export default function Tasks() {
   const accept = useMutation({
     mutationFn: (id: string) => taskApi.accept(id),
     onSuccess: () => {
-      message.success("Đã nhận nhiệm vụ");
+      message.success(`Đã nhận ${ui.noun}`);
       invalidate();
     },
-    onError: (e) => message.error(getErrorMessage(e, "Nhận nhiệm vụ thất bại")),
+    onError: (e) => message.error(getErrorMessage(e, `Nhận ${ui.noun} thất bại`)),
   });
 
   const report = useMutation({
     mutationFn: (id: string) => taskApi.complete(id),
     onSuccess: () => {
-      message.success("Đã báo cáo nhiệm vụ, chờ quản trị viên duyệt");
+      message.success(`Đã báo cáo ${ui.noun}, chờ quản trị viên duyệt`);
       invalidate();
     },
     onError: (e) => message.error(getErrorMessage(e, "Báo cáo thất bại")),
@@ -141,7 +178,7 @@ export default function Tasks() {
 
   const confirmReport = (t: ITask) =>
     modal.confirm({
-      title: "Báo cáo hoàn thành nhiệm vụ?",
+      title: `Báo cáo hoàn thành ${ui.noun}?`,
       content: (
         <>
           <b>{t.title}</b> sẽ chuyển sang trạng thái chờ quản trị viên duyệt.
@@ -155,7 +192,7 @@ export default function Tasks() {
   const remove = useMutation({
     mutationFn: (id: string) => taskApi.remove(id),
     onSuccess: () => {
-      message.success("Đã xoá nhiệm vụ");
+      message.success(`Đã xoá ${ui.noun}`);
       setDetailId(null);
       invalidate();
     },
@@ -164,7 +201,7 @@ export default function Tasks() {
 
   const confirmDelete = (t: ITask) =>
     modal.confirm({
-      title: "Xoá vĩnh viễn nhiệm vụ?",
+      title: `Xoá vĩnh viễn ${ui.noun}?`,
       content: (
         <>
           <b>{t.title}</b> sẽ bị xoá hẳn khỏi hệ thống, kèm toàn bộ tệp đính kèm, và không còn được tính vào thống kê. Không thể
@@ -179,7 +216,7 @@ export default function Tasks() {
 
   const confirmApprove = (t: ITask) =>
     modal.confirm({
-      title: "Duyệt hoàn thành nhiệm vụ?",
+      title: `Duyệt hoàn thành ${ui.noun}?`,
       content: t.title,
       okText: "Duyệt",
       cancelText: "Huỷ",
@@ -200,23 +237,15 @@ export default function Tasks() {
   };
 
   const [exportOpen, setExportOpen] = useState(false);
-  const exportColumns: ExcelColumn<ITask>[] = [
-    { key: "title", header: "Tên nhiệm vụ", width: 42, value: (t) => t.title },
-    { key: "category", header: "Loại công tác", width: 24, value: (t) => TASK_CATEGORY[t.category]?.label },
-    { key: "assignees", header: "Người thực hiện", width: 32, value: (t) => t.assignments.map((a) => refName(a.userId, nameMap)).join(", ") },
-    { key: "createdAt", header: "Ngày giao", width: 13, align: "center", numFmt: DATE_FMT, value: (t) => xlDate(t.createdAt) },
-    { key: "deadline", header: "Hạn hoàn thành", width: 14, align: "center", numFmt: DATE_FMT, value: (t) => xlDate(t.deadline) },
-    { key: "status", header: "Trạng thái", width: 17, align: "center", value: (t) => TASK_STATUS[t.status]?.label },
-    { key: "approvedAt", header: "Ngày hoàn thành", width: 14, align: "center", numFmt: DATE_FMT, value: (t) => xlDate(t.approvedAt) },
-    { key: "description", header: "Mô tả", width: 40, value: (t) => t.description },
-  ];
+  const exportColumns = useMemo(() => taskColumns(module, nameMap), [module, nameMap]);
   const loadExport = async (v: ExportValues) => {
     const lists = await Promise.all(
-      monthsInRange(v.range as [Dayjs, Dayjs]).map(({ m, y }) => (isAdmin ? taskApi.all(m, y) : taskApi.mine(m, y))),
+      monthsInRange(v.range as [Dayjs, Dayjs]).map(({ m, y }) => (isAdmin ? taskApi.all(m, y, module) : taskApi.mine(m, y, module))),
     );
     const statuses = (v.status as string[]) || [];
     const categories = (v.category as string[]) || [];
     const users = (v.assignee as string[]) || [];
+    const levels = (v.level as string[]) || [];
     const seen = new Set<string>();
     return lists
       .flat()
@@ -224,17 +253,18 @@ export default function Tasks() {
       .filter((t) => !statuses.length || statuses.includes(t.status))
       .filter((t) => !categories.length || categories.includes(t.category))
       .filter((t) => !users.length || t.assignments.some((a) => users.includes(refId(a.userId))))
-      .filter((t) => matches(String(v.keyword || ""), t.title, t.description))
+      .filter((t) => !levels.length || (!!t.level && levels.includes(t.level)))
+      .filter((t) => matches(String(v.keyword || ""), t.title, t.description, t.requestingUnit))
       .sort((a, b) => dayjs(a.deadline).valueOf() - dayjs(b.deadline).valueOf());
   };
 
   const rowActions = (t: ITask) => {
     const items = [];
-    if (canAccept(t, me)) items.push({ key: "accept", icon: <LoginOutlined />, label: "Nhận nhiệm vụ" });
+    if (canAccept(t, me)) items.push({ key: "accept", icon: <LoginOutlined />, label: `Nhận ${ui.noun}` });
     if (canReport(t, me)) items.push({ key: "report", icon: <FlagOutlined />, label: "Báo cáo hoàn thành" });
     if (isAdmin && t.status === "PENDING_APPROVAL") items.push({ key: "approve", icon: <CheckOutlined />, label: "Duyệt hoàn thành" });
-    if (t.status === "ACTIVE") items.push({ key: "edit", icon: <EditOutlined />, label: "Sửa" });
-    if (isAdmin) items.push({ key: "delete", icon: <DeleteOutlined />, label: "Xoá", danger: true });
+    if (isOpen(t)) items.push({ key: "edit", icon: <EditOutlined />, label: "Sửa" });
+    if (canDelete(t)) items.push({ key: "delete", icon: <DeleteOutlined />, label: "Xoá", danger: true });
     return items;
   };
 
@@ -253,8 +283,8 @@ export default function Tasks() {
   return (
     <>
       <PageHeader
-        title="Tham mưu"
-        subtitle={isAdmin ? "Giao việc, theo dõi tiến độ và duyệt hoàn thành" : "Nhiệm vụ được giao cho bạn: nhận việc và báo cáo hoàn thành"}
+        title={TASK_MODULE[module].label}
+        subtitle={isAdmin ? "Giao việc, theo dõi tiến độ và duyệt hoàn thành" : `Việc được giao cho bạn: nhận việc và báo cáo hoàn thành`}
         extra={
           <>
             {isAdmin && (
@@ -270,7 +300,7 @@ export default function Tasks() {
                 setFormOpen(true);
               }}
             >
-              {isAdmin ? "Giao nhiệm vụ" : "Tạo nhiệm vụ"}
+              {isAdmin ? `Giao ${ui.noun}` : `Tạo ${ui.noun}`}
             </Button>
           </>
         }
@@ -285,22 +315,39 @@ export default function Tasks() {
                 onChange={(v) => setScope(v as typeof scope)}
                 options={[
                   { value: "month", label: "Theo tháng" },
-                  { value: "all", label: "Tất cả" },
+                  { value: "all", label: "Cả năm" },
                 ]}
               />
             )}
             {scope === "month" && <MonthSwitcher value={month} onChange={setMonth} />}
+            {scope === "all" && (
+              <Tooltip title="Gồm việc có hạn trong năm và mọi việc chưa xong của các năm khác">
+                <Space.Compact>
+                  <Button icon={<LeftOutlined />} onClick={() => setYear((v) => v - 1)} />
+                  <DatePicker
+                    popupAlign={POPUP_FIT}
+                    picker="year"
+                    value={dayjs().year(year)}
+                    allowClear={false}
+                    format="[Năm] YYYY"
+                    onChange={(d) => d && setYear(d.year())}
+                    style={{ width: 130 }}
+                  />
+                  <Button icon={<RightOutlined />} onClick={() => setYear((v) => v + 1)} />
+                </Space.Compact>
+              </Tooltip>
+            )}
           </Space>
           <Space wrap>
             <Input
               allowClear
               prefix={<SearchOutlined />}
-              placeholder="Tìm nhiệm vụ…"
+              placeholder={isGd ? "Tìm nội dung, đơn vị…" : "Tìm nhiệm vụ…"}
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               style={{ width: 200 }}
             />
-            <Select allowClear placeholder="Loại công tác" prefix={<AppstoreOutlined />} options={OPTIONS.taskCategory} value={category} onChange={setCategory} style={{ width: 190 }} />
+            <Select allowClear placeholder={ui.categoryLabel} prefix={<AppstoreOutlined />} options={ui.categoryOptions} value={category} onChange={setCategory} style={{ width: 190 }} />
             <Select
               allowClear
               showSearch
@@ -332,18 +379,23 @@ export default function Tasks() {
           loading={loading}
           dataSource={rows}
           scroll={{ x: 1000 }}
-          pagination={{ pageSize: 12, showTotal: (t) => `${t} nhiệm vụ`, hideOnSinglePage: true }}
+          pagination={{ pageSize: 12, showTotal: (t) => `${t} ${ui.noun}`, hideOnSinglePage: true }}
           rowClassName={(t) => (t.status === "OVERDUE" ? "row-overdue" : "")}
           onRow={(t) => ({ onClick: () => setDetailId(t._id), style: { cursor: "pointer" } })}
-          locale={{ emptyText: <Empty description="Không có nhiệm vụ" /> }}
+          locale={{ emptyText: <Empty description={`Không có ${ui.noun}`} /> }}
           columns={stackColumns([
             {
-              title: "Nhiệm vụ",
+              title: isGd ? "Việc giám định" : "Nhiệm vụ",
               render: (_, t) => (
                 <div style={{ minWidth: 220 }}>
                   <div style={{ fontWeight: 500 }}>{t.title}</div>
                   <Text type="secondary" style={{ fontSize: 12 }}>
-                    {TASK_CATEGORY[t.category]?.label}
+                    {[
+                      TASK_CATEGORY[t.category]?.label,
+                      isGd ? t.requestingUnit : t.level && TASK_LEVEL[t.level]?.label,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </Text>
                 </div>
               ),
@@ -439,10 +491,17 @@ export default function Tasks() {
         />
       </Card>
 
-      <TaskForm open={formOpen} task={editing} onClose={() => setFormOpen(false)} />
+      <TaskForm
+        open={formOpen}
+        task={editing}
+        module={module}
+        unitSuggestions={unitSuggestions}
+        onClose={() => setFormOpen(false)}
+      />
 
       <TaskDetail
         id={detailId}
+        noun={ui.noun}
         nameMap={nameMap}
         me={me}
         isAdmin={isAdmin}
@@ -461,14 +520,15 @@ export default function Tasks() {
       <ExportExcelModal<ITask>
         open={exportOpen}
         onClose={() => setExportOpen(false)}
-        name="Tham mưu"
-        defaultTitle="Báo cáo công tác tham mưu"
+        name={TASK_MODULE[module].label}
+        defaultTitle={isGd ? "Báo cáo công tác trợ lý giám định" : "Báo cáo công tác tham mưu, tổng hợp"}
         fields={[
           { name: "range", label: "Kỳ báo cáo (theo tháng của hạn hoàn thành)", type: "monthRange" },
           { name: "status", label: "Trạng thái", type: "multi", options: OPTIONS.taskStatus },
-          { name: "category", label: "Loại công tác", type: "multi", options: OPTIONS.taskCategory },
+          { name: "category", label: ui.categoryLabel, type: "multi", options: ui.categoryOptions },
+          ...(isGd ? [] : [{ name: "level", label: "Cấp tham mưu", type: "multi" as const, options: OPTIONS.taskLevel }]),
           ...(isAdmin ? [{ name: "assignee", label: "Người thực hiện", type: "multi" as const, options: userOptions }] : []),
-          { name: "keyword", label: "Từ khoá", type: "text", placeholder: "Tên, mô tả nhiệm vụ…" },
+          { name: "keyword", label: "Từ khoá", type: "text", placeholder: isGd ? "Nội dung, đơn vị trưng cầu…" : "Tên, mô tả nhiệm vụ…" },
         ]}
         initialValues={{
           range: [month, month],
@@ -481,7 +541,7 @@ export default function Tasks() {
         hiddenColumns={["description"]}
         load={loadExport}
         summary={(list) => [
-          { label: "Tổng nhiệm vụ", value: list.length },
+          { label: `Tổng ${ui.noun}`, value: list.length },
           { label: "Hoàn thành", value: list.filter((t) => t.status === "COMPLETED").length },
           { label: "Đang thực hiện", value: list.filter((t) => t.status === "ACTIVE").length },
           { label: "Chờ phê duyệt", value: list.filter((t) => t.status === "PENDING_APPROVAL").length },
@@ -494,6 +554,7 @@ export default function Tasks() {
 
 function TaskDetail({
   id,
+  noun,
   nameMap,
   me,
   isAdmin,
@@ -506,6 +567,7 @@ function TaskDetail({
   onDelete,
 }: {
   id: string | null;
+  noun: string;
   nameMap: Map<string, string>;
   me?: string;
   isAdmin: boolean;
@@ -519,6 +581,7 @@ function TaskDetail({
 }) {
   const detail = useQuery({ queryKey: ["tasks", "detail", id], queryFn: () => taskApi.detail(id!), enabled: !!id });
   const t = detail.data;
+  const { isClosed } = useArchive();
   const files = useQuery({
     queryKey: ["dropbox", "files", t?.attachments],
     queryFn: () => dropboxApi.filesWithUrl(t!.attachments!),
@@ -532,14 +595,14 @@ function TaskDetail({
       open={!!id}
       onClose={onClose}
       width={600}
-      title="Chi tiết nhiệm vụ"
+      title={t?.module === "GD" ? "Chi tiết việc giám định" : `Chi tiết ${noun}`}
       loading={detail.isLoading}
       extra={
         t && (
           <Space wrap>
             {canAccept(t, me) && (
               <Button type="primary" icon={<LoginOutlined />} loading={accepting} onClick={() => onAccept(t)}>
-                Nhận nhiệm vụ
+                Nhận việc
               </Button>
             )}
             {canReport(t, me) && (
@@ -552,12 +615,12 @@ function TaskDetail({
                 Duyệt
               </Button>
             )}
-            {t.status === "ACTIVE" && (
+            {isOpen(t) && (
               <Button icon={<EditOutlined />} onClick={() => onEdit(t)}>
                 Sửa
               </Button>
             )}
-            {isAdmin && (
+            {isAdmin && !(t.status === "COMPLETED" && isClosed(t.deadline)) && (
               <Button danger icon={<DeleteOutlined />} onClick={() => onDelete(t)}>
                 Xoá
               </Button>
@@ -566,7 +629,7 @@ function TaskDetail({
         )
       }
     >
-      {detail.isError && <Empty description={getErrorMessage(detail.error, "Không tải được nhiệm vụ")} />}
+      {detail.isError && <Empty description={getErrorMessage(detail.error, `Không tải được ${noun}`)} />}
       {t && (
         <>
           <Typography.Title level={4} style={{ marginTop: 0 }}>
@@ -593,6 +656,11 @@ function TaskDetail({
           {t.description && <Paragraph style={{ whiteSpace: "pre-wrap" }}>{t.description}</Paragraph>}
 
           <Descriptions size="small" column={1} bordered style={{ marginBottom: 24 }}>
+            {t.module === "GD" ? (
+              <Descriptions.Item label="Đơn vị trưng cầu">{t.requestingUnit || "—"}</Descriptions.Item>
+            ) : (
+              <Descriptions.Item label="Cấp tham mưu">{t.level ? TASK_LEVEL[t.level]?.label : "—"}</Descriptions.Item>
+            )}
             <Descriptions.Item label="Người giao">{refName(t.createdBy, nameMap)}</Descriptions.Item>
             <Descriptions.Item label="Hạn hoàn thành">{fmtDate(t.deadline)}</Descriptions.Item>
             <Descriptions.Item label="Cập nhật lần cuối">{fmtDateTime(t.updatedAt)}</Descriptions.Item>

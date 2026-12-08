@@ -39,7 +39,14 @@ export interface IUserRef {
 }
 
 // ================= TASK =================
-export type TaskCategory = "PARTY" | "MASS" | "DISCIPLINE" | "LOGISTICS" | "OTHER";
+/** TM = Công tác tham mưu, tổng hợp · GD = Trợ lý giám định */
+export type TaskModule = "TM" | "GD";
+export type TmCategory = "PARTY" | "MASS" | "DISCIPLINE" | "LOGISTICS" | "PROPAGANDA" | "OTHER";
+/** Lĩnh vực giám định (module GD) */
+export type GdField = "GD_FINGERPRINT" | "GD_MECHANICAL" | "GD_WEAPON";
+export type TaskCategory = TmCategory | GdField;
+/** Cấp tham mưu (module TM) */
+export type TaskLevel = "TEAM" | "DEPARTMENT" | "CATP" | "BUREAU";
 export type TaskStatus = "ACTIVE" | "PENDING_APPROVAL" | "COMPLETED" | "CANCELLED" | "OVERDUE";
 export type AssignmentStatus = "PENDING" | "ACCEPTED" | "DONE";
 
@@ -54,7 +61,11 @@ export interface ITask {
   _id: string;
   title: string;
   description?: string;
+  /** Thiếu = TM (dữ liệu cũ) */
+  module?: TaskModule;
   category: TaskCategory;
+  level?: TaskLevel;
+  requestingUnit?: string;
   deadline: string;
   attachments?: string;
   assignments: ITaskAssignment[];
@@ -75,19 +86,45 @@ export interface ITaskPayload {
   deadline: string;
   attachments?: string;
   userIds: string[];
+  /** Chỉ dùng khi tạo; khi sửa backend giữ nguyên module */
+  module?: TaskModule;
+  level?: TaskLevel | null;
+  requestingUnit?: string;
 }
 
 // ================= PROFESSIONAL =================
+/** 20 loại vụ việc (mã cũ giữ nguyên) */
 export type CaseType =
-  | "TNGT"
-  | "TNLĐ"
-  | "CYGTT"
-  | "OTHER_DEATH"
-  | "DRUG"
-  | "RAPE"
   | "MURDER"
+  | "SUICIDE"
+  | "OTHER_DEATH"
+  | "RAPE"
+  | "CYGTT"
+  | "ROBBERY"
+  | "SNATCHING"
   | "THEFT"
-  | "OTHER";
+  | "TNGT"
+  | "OTHER_ACCIDENT"
+  | "FIRE"
+  | "PROPERTY_DAMAGE"
+  | "ENVIRONMENT"
+  | "INVESTIGATIVE_EXPERIMENT"
+  | "SCENE_RECONSTRUCTION"
+  | "OTHER"
+  | "CHILD_RAPE"
+  | "RESISTING_OFFICER"
+  | "DRUG"
+  | "TNLĐ";
+
+/** Hỗ trợ / Trực tiếp tiến hành */
+export type CaseInvolvement = "SUPPORT" | "DIRECT";
+
+/** Cán bộ làm hồ sơ (API trả id, có thể kèm tên) */
+export interface IRecordOfficers {
+  report?: (IUserRef | string)[];
+  diagram?: (IUserRef | string)[];
+  photos?: (IUserRef | string)[];
+}
 
 export type CaseProgress = "DONE_HANDOVER" | "DONE_CONTACTED" | "DONE_NOT_CONTACTED" | "PENDING";
 
@@ -98,7 +135,11 @@ export interface IProfessionalItem {
   traces: string;
   officers: IUserRef[];
   caseType: CaseType;
+  involvement?: CaseInvolvement | null;
+  recordOfficers?: IRecordOfficers;
   unit: string;
+  /** Địa bàn (phường/xã) */
+  ward?: string;
   note: string;
   progress: CaseProgress;
   imageCount?: number;
@@ -125,6 +166,17 @@ export type AutopsyForm = "EXTERNAL" | "INTERNAL";
 export type TimeCategory = "UNDER_48H" | "FROM_48H_TO_7D" | "OVER_7D";
 export type PaymentStatus = "PAID" | "UNPAID";
 
+/** Đơn vị phối hợp */
+export type CoordinatingUnit = "DOH_FORENSIC" | "PC09";
+
+/** Hồ sơ thanh toán — 4 ô tích */
+export interface IPaymentDocs {
+  report: boolean;
+  decision: boolean;
+  conclusion: boolean;
+  assignmentList: boolean;
+}
+
 export interface IAutopsyItem {
   _id: string;
   executionDate: string;
@@ -134,11 +186,15 @@ export interface IAutopsyItem {
   timeCategory: TimeCategory;
   summary?: string;
   officers: IUserRef[];
+  /** Cũ — thay bằng paymentDocs.assignmentList (backend tự đồng bộ) */
   hasAssignment: boolean;
   unit?: string;
   participants?: string;
   paymentAmount?: number;
+  /** Cũ — web không dùng nữa (khách bỏ "Đã/Chưa thanh toán") */
   paymentStatus?: PaymentStatus;
+  coordinatingUnit?: CoordinatingUnit | null;
+  paymentDocs?: IPaymentDocs;
   createdBy: string;
   createdAt?: string;
   updatedAt?: string;
@@ -186,6 +242,8 @@ export interface IUserStatistic {
     tongHoSo: number;
     hoanThanhHoSo: number;
     thamMuuVanBan: number;
+    /** Việc trợ lý giám định đã hoàn thành (backend mới) */
+    giamDinh?: number;
     treHan: number;
   };
 }
@@ -229,4 +287,10 @@ export interface IDropboxFileWithUrl {
   size?: number;
   mimeType?: string;
   url?: string;
+}
+
+/** Chốt sổ theo năm: năm ≤ closedYear chỉ xem (trừ việc chưa xong) */
+export interface IArchiveInfo {
+  closedYear: number | null;
+  currentYear: number;
 }

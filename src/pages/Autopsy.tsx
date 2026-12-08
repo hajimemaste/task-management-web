@@ -3,10 +3,12 @@ import { useSearchParams } from "react-router-dom";
 import CaseMonthList from "@/components/CaseMonthList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Alert,
   App,
   Grid,
   Button,
   Card,
+  Checkbox,
   Col,
   DatePicker,
   Dropdown,
@@ -16,20 +18,24 @@ import {
   Input,
   InputNumber,
   Modal,
+  Radio,
   Row,
   Select,
   Space,
-  Switch,
   Table,
   Tabs,
+  Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import {
   AuditOutlined,
-  CheckOutlined,
+  InboxOutlined,
   DeleteOutlined,
-  DollarOutlined,
   DownloadOutlined,
+  ExclamationCircleOutlined,
+  ApartmentOutlined,
+  FileDoneOutlined,
   EditOutlined,
   MoreOutlined,
   PlusOutlined,
@@ -39,27 +45,33 @@ import dayjs, { type Dayjs } from "dayjs";
 import { autopsyApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
 import { MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns, POPUP_FIT } from "@/components/common";
-import { AUTOPSY_FORM, OPTIONS, PAYMENT_STATUS, TIME_CATEGORY } from "@/constants";
+import { AUTOPSY_FORM, COORDINATING_UNIT, OPTIONS, PAYMENT_DOCS, TIME_CATEGORY, docsComplete, paymentDocsOf } from "@/constants";
 import { useActiveUsers } from "@/hooks/useUsers";
-import { DATE_FMT, MONEY_FMT, xlDate, type ExcelColumn } from "@/utils/excel";
+import { useArchive } from "@/hooks/useArchive";
+import { autopsyColumns, splitNames } from "@/utils/reportColumns";
 import ExportExcelModal, { monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
 import { fmtDate, fmtMoney, toNoonISO } from "@/utils/format";
 import { useAuth } from "@/auth/AuthContext";
-import type { IAutopsyItem } from "@/types";
+import type { IAutopsyItem, IPaymentDocs } from "@/types";
 
-const EXPORT_COLUMNS: ExcelColumn<IAutopsyItem>[] = [
-  { key: "executionDate", header: "Ngày", width: 13, align: "center", numFmt: DATE_FMT, value: (i) => xlDate(i.executionDate) },
-  { key: "corpse", header: "Tử thi", width: 26, value: (i) => (i.birthYear ? `${i.corpseName} (${i.birthYear})` : i.corpseName) },
-  { key: "form", header: "Hình thức", width: 14, align: "center", value: (i) => AUTOPSY_FORM[i.form]?.label ?? i.form },
-  { key: "timeCategory", header: "Thời gian", width: 18, align: "center", value: (i) => TIME_CATEGORY[i.timeCategory]?.label ?? i.timeCategory },
-  { key: "summary", header: "Nội dung", width: 40, value: (i) => i.summary },
-  { key: "officers", header: "Cán bộ", width: 26, value: (i) => (i.officers || []).map((o) => o?.name).filter(Boolean).join(", ") },
-  { key: "participants", header: "Cán bộ tham gia", width: 24, value: (i) => i.participants },
-  { key: "hasAssignment", header: "Phân công", width: 12, align: "center", value: (i) => (i.hasAssignment ? "Có" : "Không") },
-  { key: "unit", header: "Đơn vị", width: 18, align: "center", value: (i) => i.unit },
-  { key: "paymentAmount", header: "Số tiền", width: 16, numFmt: MONEY_FMT, total: "sum", value: (i) => i.paymentAmount || 0 },
-  { key: "paymentStatus", header: "Thanh toán", width: 16, align: "center", value: (i) => PAYMENT_STATUS[i.paymentStatus || "UNPAID"]?.label },
-];
+
+type DocsFilter = "complete" | "missing" | undefined;
+
+
+const SignerTags = ({ item }: { item: IAutopsyItem }) => {
+  const free = splitNames(item.participants);
+  if (!item.officers?.length && !free.length) return <Text type="secondary">—</Text>;
+  return (
+    <Flex wrap gap={4}>
+      {item.officers?.length > 0 && <OfficerTags officers={item.officers} />}
+      {free.map((n, k) => (
+        <Tag key={k} bordered={false} color="default" style={{ marginInlineEnd: 0, fontStyle: "italic" }}>
+          {n}
+        </Tag>
+      ))}
+    </Flex>
+  );
+};
 
 const { Text } = Typography;
 
@@ -87,12 +99,11 @@ function AutopsyMonth() {
   const [debounced, setDebounced] = useState("");
   const [form, setForm] = useState<string[]>([]);
   const [timeCategory, setTimeCategory] = useState<string[]>([]);
-  const [paymentStatus, setPaymentStatus] = useState<string[]>([]);
+  const [coordUnits, setCoordUnits] = useState<string[]>([]);
+  const [docsFilter, setDocsFilter] = useState<DocsFilter>();
   const [officerIds, setOfficerIds] = useState<string[]>([]);
-  const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
   const [editing, setEditing] = useState<IAutopsyItem | null | "new">(null);
   const [exporting, setExporting] = useState(false);
-  const [bulkPaying, setBulkPaying] = useState(false);
   const { options: userOptions } = useActiveUsers();
 
   const m = month.month() + 1;
@@ -103,41 +114,45 @@ function AutopsyMonth() {
     return () => clearTimeout(t);
   }, [keyword]);
 
-  useEffect(() => setSelectedKeys([]), [m, y]);
-
-  const months = useQuery({ queryKey: ["autopsy", "months"], queryFn: autopsyApi.months });
+  const months = useQuery({ queryKey: ["autopsy", "months", y], queryFn: () => autopsyApi.months(y) });
+  // Năm đã chốt sổ: chỉ xem; biên bản còn thiếu hồ sơ thanh toán vẫn bổ sung được (backend kiểm tra lại)
+  const { isClosed } = useArchive();
+  const locked = isClosed(y);
+  const canEdit = (i: IAutopsyItem) => !locked || !docsComplete(i);
   const monthCase = months.data?.find((c) => c.caseMonth === m && c.caseYear === y);
 
-  const filters = { month: m, year: y, keyword: debounced || undefined, form, timeCategory, paymentStatus, officerIds };
+  const filters = { month: m, year: y, keyword: debounced || undefined, form, timeCategory, officerIds };
   const items = useQuery({ queryKey: ["autopsy", "items", m, y, filters], queryFn: () => autopsyApi.filter(filters) });
   const monthAll = useQuery({ queryKey: ["autopsy", "items", m, y], queryFn: () => autopsyApi.filter({ month: m, year: y }) });
 
+  /** Lọc thêm trên trình duyệt: đơn vị phối hợp, hồ sơ thanh toán đủ/thiếu */
+  const matchExtra = (i: IAutopsyItem, units: string[], docs: DocsFilter) =>
+    (!units.length || (!!i.coordinatingUnit && units.includes(i.coordinatingUnit))) &&
+    (!docs || (docs === "complete") === docsComplete(i));
+
   const rows = useMemo(
-    () => [...(items.data || [])].sort((a, b) => dayjs(b.executionDate).valueOf() - dayjs(a.executionDate).valueOf()),
-    [items.data],
+    () =>
+      (items.data || [])
+        .filter((i) => matchExtra(i, coordUnits, docsFilter))
+        .sort((a, b) => dayjs(b.executionDate).valueOf() - dayjs(a.executionDate).valueOf()),
+    [items.data, coordUnits, docsFilter],
   );
 
-  // ===== Tổng hợp thanh toán của tháng =====
+  // ===== Tổng hợp của tháng =====
   const pay = useMemo(() => {
     const all = monthAll.data || [];
     const sum = (list: IAutopsyItem[]) => list.reduce((s, i) => s + (i.paymentAmount || 0), 0);
-    const paid = all.filter((i) => i.paymentStatus === "PAID");
-    const unpaid = all.filter((i) => i.paymentStatus !== "PAID");
+    const missing = all.filter((i) => !docsComplete(i));
 
-    const byOfficer = new Map<string, { name: string; cases: number; total: number; paid: number; unpaid: number }>();
-    const byUnit = new Map<string, { name: string; cases: number; total: number; paid: number; unpaid: number }>();
-    const add = (
-      map: typeof byOfficer,
-      key: string,
-      name: string,
-      i: IAutopsyItem,
-      share: number,
-    ) => {
-      const cur = map.get(key) || { name, cases: 0, total: 0, paid: 0, unpaid: 0 };
+    type Row = { name: string; cases: number; total: number; complete: number; missing: number };
+    const byOfficer = new Map<string, Row>();
+    const byUnit = new Map<string, Row>();
+    const add = (map: Map<string, Row>, key: string, name: string, i: IAutopsyItem, share: number) => {
+      const cur = map.get(key) || { name, cases: 0, total: 0, complete: 0, missing: 0 };
       cur.cases += 1;
       cur.total += share;
-      if (i.paymentStatus === "PAID") cur.paid += share;
-      else cur.unpaid += share;
+      if (docsComplete(i)) cur.complete += 1;
+      else cur.missing += 1;
       map.set(key, cur);
     };
     all.forEach((i) => {
@@ -151,10 +166,9 @@ function AutopsyMonth() {
 
     return {
       count: all.length,
+      internal: all.filter((i) => i.form === "INTERNAL").length,
       total: sum(all),
-      paid: sum(paid),
-      unpaid: sum(unpaid),
-      unpaidCount: unpaid.length,
+      missingCount: missing.length,
       byOfficer: [...byOfficer.values()].sort((a, b) => b.total - a.total),
       byUnit: [...byUnit.values()].sort((a, b) => b.total - a.total),
     };
@@ -171,20 +185,11 @@ function AutopsyMonth() {
     onError: (e) => message.error(getErrorMessage(e)),
   });
 
-  const markPaid = async (ids: string[]) => {
-    setBulkPaying(true);
-    const results = await Promise.allSettled(ids.map((id) => autopsyApi.update(id, { paymentStatus: "PAID" })));
-    const failed = results.filter((r) => r.status === "rejected").length;
-    setBulkPaying(false);
-    setSelectedKeys([]);
-    invalidate();
-    if (failed) message.warning(`Đã cập nhật ${ids.length - failed}/${ids.length} vụ, ${failed} vụ lỗi`);
-    else message.success(`Đã đánh dấu ${ids.length} vụ là đã thanh toán`);
-  };
-
-  const togglePayment = async (i: IAutopsyItem) => {
+  /** Bấm vào ô trong cột "Hồ sơ thanh toán" để tích / bỏ tích */
+  const toggleDoc = async (i: IAutopsyItem, key: keyof IPaymentDocs) => {
+    const docs = paymentDocsOf(i);
     try {
-      await autopsyApi.update(i._id, { paymentStatus: i.paymentStatus === "PAID" ? "UNPAID" : "PAID" });
+      await autopsyApi.update(i._id, { paymentDocs: { ...docs, [key]: !docs[key] } });
       invalidate();
     } catch (e) {
       message.error(getErrorMessage(e));
@@ -200,29 +205,30 @@ function AutopsyMonth() {
           keyword: (v.keyword as string)?.trim() || undefined,
           form: v.form as string[],
           timeCategory: v.timeCategory as string[],
-          paymentStatus: v.paymentStatus as string[],
           officerIds: v.officerIds as string[],
         }),
       ),
     );
-    return list.flat().sort((a, b) => dayjs(a.executionDate).valueOf() - dayjs(b.executionDate).valueOf());
+    return list
+      .flat()
+      .filter((i) => matchExtra(i, (v.coordUnits as string[]) || [], v.docs as DocsFilter))
+      .sort((a, b) => dayjs(a.executionDate).valueOf() - dayjs(b.executionDate).valueOf());
   };
 
-  const unpaidSelected = rows.filter((r) => selectedKeys.includes(r._id) && r.paymentStatus !== "PAID");
-  const hasFilter = !!(debounced || form.length || timeCategory.length || paymentStatus.length || officerIds.length);
+  const hasFilter = !!(debounced || form.length || timeCategory.length || coordUnits.length || docsFilter || officerIds.length);
 
   const isMobile = !Grid.useBreakpoint().md;
   const summaryCols = [
     { title: "Tên", dataIndex: "name", ellipsis: true },
     { title: "Số vụ", dataIndex: "cases", width: 80, align: "right" as const },
     { title: "Tổng tiền", dataIndex: "total", width: 140, align: "right" as const, render: fmtMoney },
-    { title: "Đã trả", dataIndex: "paid", width: 140, align: "right" as const, render: fmtMoney },
+    { title: "Đủ hồ sơ TT", dataIndex: "complete", width: 120, align: "right" as const },
     {
-      title: "Còn nợ",
-      dataIndex: "unpaid",
-      width: 140,
+      title: "Thiếu hồ sơ TT",
+      dataIndex: "missing",
+      width: 130,
       align: "right" as const,
-      render: (v: number) => (v ? <Text type="danger">{fmtMoney(v)}</Text> : fmtMoney(0)),
+      render: (v: number) => (v ? <Text type="danger">{v}</Text> : 0),
     },
   ];
 
@@ -240,31 +246,44 @@ function AutopsyMonth() {
                 Xuất Excel
               </Button>
             )}
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>
-              Thêm biên bản
-            </Button>
+            {!locked && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>
+                Thêm biên bản
+              </Button>
+            )}
           </>
         }
       />
+
+      {locked && (
+        <Alert
+          type="info"
+          showIcon
+          icon={<InboxOutlined />}
+          style={{ marginBottom: 16 }}
+          message={`Năm ${y} đã chốt sổ — dữ liệu lưu trữ, chỉ xem`}
+          description="Biên bản còn thiếu hồ sơ thanh toán vẫn bổ sung được. Không thêm mới, không xoá."
+        />
+      )}
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}>
           <StatCard label="Số vụ trong tháng" value={pay.count} icon={<AuditOutlined />} color="#6C3BEA" />
         </Col>
         <Col xs={12} lg={6}>
-          <StatCard label="Tổng tiền" value={<span style={{ fontSize: 20 }}>{fmtMoney(pay.total)}</span>} icon={<WalletOutlined />} color="#0EA5E9" />
+          <StatCard label="Khám trong" value={pay.internal} icon={<MedicineBoxOutlined />} color="#0EA5E9" />
         </Col>
         <Col xs={12} lg={6}>
-          <StatCard label="Đã thanh toán" value={<span style={{ fontSize: 20 }}>{fmtMoney(pay.paid)}</span>} icon={<CheckOutlined />} color="#10B981" />
+          <StatCard label="Tổng tiền" value={<span style={{ fontSize: 20 }}>{fmtMoney(pay.total)}</span>} icon={<WalletOutlined />} color="#10B981" />
         </Col>
         <Col xs={12} lg={6}>
           <StatCard
-            label="Chưa thanh toán"
-            value={<span style={{ fontSize: 20 }}>{fmtMoney(pay.unpaid)}</span>}
-            hint={`${pay.unpaidCount} vụ`}
-            icon={<DollarOutlined />}
+            label="Thiếu hồ sơ thanh toán"
+            value={pay.missingCount}
+            hint="Bấm để lọc"
+            icon={<ExclamationCircleOutlined />}
             color="#EF4444"
-            onClick={() => setPaymentStatus(["UNPAID"])}
+            onClick={() => setDocsFilter("missing")}
           />
         </Col>
       </Row>
@@ -290,7 +309,19 @@ function AutopsyMonth() {
                     />
                     <Select mode="multiple" allowClear placeholder="Hình thức" prefix={<MedicineBoxOutlined />} options={OPTIONS.autopsyForm} value={form} onChange={setForm} style={{ minWidth: 150 }} maxTagCount="responsive" />
                     <Select mode="multiple" allowClear placeholder="Thời gian" prefix={<ClockCircleOutlined />} options={OPTIONS.timeCategory} value={timeCategory} onChange={setTimeCategory} style={{ minWidth: 170 }} maxTagCount="responsive" />
-                    <Select mode="multiple" allowClear placeholder="Thanh toán" prefix={<WalletOutlined />} options={OPTIONS.paymentStatus} value={paymentStatus} onChange={setPaymentStatus} style={{ minWidth: 170 }} maxTagCount="responsive" />
+                    <Select mode="multiple" allowClear placeholder="Đơn vị phối hợp" prefix={<ApartmentOutlined />} options={OPTIONS.coordinatingUnit} value={coordUnits} onChange={setCoordUnits} style={{ minWidth: 190 }} maxTagCount="responsive" />
+                    <Select
+                      allowClear
+                      placeholder="Hồ sơ thanh toán"
+                      prefix={<FileDoneOutlined />}
+                      options={[
+                        { value: "complete", label: "Đủ hồ sơ" },
+                        { value: "missing", label: "Thiếu hồ sơ" },
+                      ]}
+                      value={docsFilter}
+                      onChange={setDocsFilter}
+                      style={{ minWidth: 170 }}
+                    />
                     <Select
                       mode="multiple"
                       allowClear
@@ -311,30 +342,12 @@ function AutopsyMonth() {
                           setKeyword("");
                           setForm([]);
                           setTimeCategory([]);
-                          setPaymentStatus([]);
+                          setCoordUnits([]);
+                          setDocsFilter(undefined);
                           setOfficerIds([]);
                         }}
                       >
                         Xoá lọc
-                      </Button>
-                    )}
-                    {unpaidSelected.length > 0 && (
-                      <Button
-                        type="primary"
-                        icon={<CheckOutlined />}
-                        loading={bulkPaying}
-                        style={{ marginInlineStart: "auto" }}
-                        onClick={() =>
-                          modal.confirm({
-                            title: `Đánh dấu ${unpaidSelected.length} vụ đã thanh toán?`,
-                            content: `Tổng: ${fmtMoney(unpaidSelected.reduce((s, i) => s + (i.paymentAmount || 0), 0))}`,
-                            okText: "Xác nhận",
-                            cancelText: "Huỷ",
-                            onOk: () => markPaid(unpaidSelected.map((i) => i._id)),
-                          })
-                        }
-                      >
-                        Đã thanh toán ({unpaidSelected.length})
                       </Button>
                     )}
                   </Flex>
@@ -344,9 +357,8 @@ function AutopsyMonth() {
                     loading={items.isLoading}
                     dataSource={rows}
                     scroll={{ x: 1300 }}
-                    rowSelection={{ selectedRowKeys: selectedKeys, onChange: setSelectedKeys }}
                     pagination={{ pageSize: 15, showTotal: (t) => `${t} biên bản`, hideOnSinglePage: true }}
-                    onRow={(i) => ({ onDoubleClick: () => setEditing(i) })}
+                    onRow={(i) => ({ onDoubleClick: () => canEdit(i) && setEditing(i) })}
                     locale={{ emptyText: <Empty description={hasFilter ? "Không có biên bản phù hợp" : "Tháng này chưa có biên bản"} /> }}
                     columns={stackColumns([
                       { title: "Ngày", dataIndex: "executionDate", width: 112, className: "nowrap", render: fmtDate },
@@ -363,31 +375,54 @@ function AutopsyMonth() {
                       { title: "Hình thức", dataIndex: "form", width: 120, render: (v) => <MetaTag meta={AUTOPSY_FORM[v as keyof typeof AUTOPSY_FORM]} /> },
                       { title: "Thời gian", dataIndex: "timeCategory", width: 150, render: (v) => <MetaTag meta={TIME_CATEGORY[v as keyof typeof TIME_CATEGORY]} /> },
                       { title: "Tóm tắt", dataIndex: "summary", width: 240, ellipsis: true, render: (v) => v || "—" },
-                      { title: "Cán bộ", dataIndex: "officers", width: 190, render: (o) => <OfficerTags officers={o} /> },
+                      { title: "Người ký biên bản", key: "signers", width: 220, render: (_, i) => <SignerTags item={i} /> },
                       { title: "Đơn vị", dataIndex: "unit", width: 130, ellipsis: true, render: (v) => v || "—" },
-                      { title: "Số tiền", dataIndex: "paymentAmount", width: 130, align: "right", render: fmtMoney },
                       {
-                        title: "Thanh toán",
-                        dataIndex: "paymentStatus",
-                        width: 150,
-                        render: (v, i) => (
-                          <span style={{ cursor: "pointer" }} onClick={() => togglePayment(i)} title="Bấm để đổi trạng thái">
-                            <MetaTag meta={PAYMENT_STATUS[(v as keyof typeof PAYMENT_STATUS) || "UNPAID"]} />
-                          </span>
-                        ),
+                        title: "Đơn vị phối hợp",
+                        dataIndex: "coordinatingUnit",
+                        width: 170,
+                        className: "wrap-tags",
+                        render: (v: IAutopsyItem["coordinatingUnit"]) => (v ? <MetaTag meta={COORDINATING_UNIT[v]} /> : "—"),
                       },
+                      {
+                        title: "Hồ sơ thanh toán",
+                        width: 190,
+                        render: (_, i) => {
+                          const docs = paymentDocsOf(i);
+                          return (
+                            <Flex gap={4} wrap>
+                              {PAYMENT_DOCS.map((d) => (
+                                <Tooltip key={d.key} title={`${d.label}: ${docs[d.key] ? "đã có" : "chưa có"} — bấm để đổi`}>
+                                  <Tag
+                                    bordered={false}
+                                    color={docs[d.key] ? "success" : "default"}
+                                    style={{ cursor: canEdit(i) ? "pointer" : "default", marginInlineEnd: 0 }}
+                                    onClick={() => canEdit(i) && toggleDoc(i, d.key)}
+                                  >
+                                    {docs[d.key] ? "✕ " : ""}
+                                    {d.short}
+                                  </Tag>
+                                </Tooltip>
+                              ))}
+                            </Flex>
+                          );
+                        },
+                      },
+                      { title: "Số tiền", dataIndex: "paymentAmount", width: 130, align: "right", render: fmtMoney },
                       {
                         title: "",
                         width: 56,
                         fixed: "right",
-                        render: (_, i) => (
+                        render: (_, i) =>
+                          !canEdit(i) ? null : (
                           <Dropdown
                             trigger={["click"]}
                             menu={{
                               items: [
                                 { key: "edit", icon: <EditOutlined />, label: "Sửa" },
-                                { type: "divider" },
-                                { key: "delete", icon: <DeleteOutlined />, label: "Xoá", danger: true },
+                                ...(locked
+                                  ? []
+                                  : [{ type: "divider" as const }, { key: "delete", icon: <DeleteOutlined />, label: "Xoá", danger: true }]),
                               ],
                               onClick: ({ key }) => {
                                 if (key === "edit") setEditing(i);
@@ -414,7 +449,7 @@ function AutopsyMonth() {
             },
             {
               key: "officer",
-              label: isMobile ? "Theo cán bộ" : "Thanh toán theo cán bộ",
+              label: isMobile ? "Theo cán bộ" : "Tổng hợp theo cán bộ",
               children: (
                 <div style={{ padding: 16 }}>
                   <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>
@@ -426,7 +461,7 @@ function AutopsyMonth() {
             },
             {
               key: "unit",
-              label: isMobile ? "Theo đơn vị" : "Thanh toán theo đơn vị",
+              label: isMobile ? "Theo đơn vị" : "Tổng hợp theo đơn vị",
               children: (
                 <div style={{ padding: 16 }}>
                   <Table className="table-stack" rowKey="name" size="middle" loading={monthAll.isLoading} dataSource={pay.byUnit} columns={stackColumns(summaryCols)} pagination={false} />
@@ -453,7 +488,16 @@ function AutopsyMonth() {
           { name: "range", label: "Kỳ báo cáo (theo tháng)", type: "monthRange" },
           { name: "form", label: "Hình thức", type: "multi", options: OPTIONS.autopsyForm },
           { name: "timeCategory", label: "Thời gian", type: "multi", options: OPTIONS.timeCategory },
-          { name: "paymentStatus", label: "Thanh toán", type: "multi", options: OPTIONS.paymentStatus },
+          { name: "coordUnits", label: "Đơn vị phối hợp", type: "multi", options: OPTIONS.coordinatingUnit },
+          {
+            name: "docs",
+            label: "Hồ sơ thanh toán",
+            type: "single",
+            options: [
+              { value: "complete", label: "Đủ hồ sơ" },
+              { value: "missing", label: "Thiếu hồ sơ" },
+            ],
+          },
           { name: "officerIds", label: "Cán bộ", type: "multi", options: userOptions },
           { name: "keyword", label: "Từ khoá", type: "text", placeholder: "Tên tử thi, nội dung, đơn vị…" },
         ]}
@@ -461,21 +505,22 @@ function AutopsyMonth() {
           range: [month, month],
           form,
           timeCategory,
-          paymentStatus,
+          coordUnits,
+          docs: docsFilter,
           officerIds,
           keyword: debounced || undefined,
         }}
-        columns={EXPORT_COLUMNS}
+        columns={autopsyColumns}
         load={loadExport}
         summary={(rows) => {
-          const paid = rows.filter((i) => i.paymentStatus === "PAID");
           const sum = (list: IAutopsyItem[]) => list.reduce((s, i) => s + (i.paymentAmount || 0), 0);
+          const complete = rows.filter(docsComplete).length;
           return [
             { label: "Số vụ", value: rows.length },
             { label: "Khám trong", value: rows.filter((i) => i.form === "INTERNAL").length },
             { label: "Tổng tiền (₫)", value: sum(rows) },
-            { label: "Đã thanh toán (₫)", value: sum(paid) },
-            { label: "Chưa thanh toán (₫)", value: sum(rows) - sum(paid) },
+            { label: "Đủ hồ sơ thanh toán", value: complete },
+            { label: "Thiếu hồ sơ thanh toán", value: rows.length - complete },
           ];
         }}
       />
@@ -496,20 +541,39 @@ function AutopsyForm({
 }) {
   const [form] = Form.useForm();
   const { message } = App.useApp();
-  const { options } = useActiveUsers();
+  const { options: activeOptions } = useActiveUsers();
+  const { disabledClosedDate } = useArchive();
   const [saving, setSaving] = useState(false);
   const isEdit = !!item && item !== "new";
+
+  // Thêm cán bộ cũ của biên bản (có thể đã bị khoá) để vẫn hiện tên, không bị coi là tên tự nhập
+  const signerOptions = useMemo(() => {
+    const list = [...activeOptions];
+    if (item && item !== "new")
+      item.officers.forEach((o) => {
+        if (!list.some((x) => x.value === o._id)) list.push({ value: o._id, label: o.name, name: o.name });
+      });
+    return list;
+  }, [activeOptions, item]);
 
   useEffect(() => {
     if (!item) return;
     form.resetFields();
     if (item === "new") {
-      form.setFieldsValue({ executionDate: defaultDate, form: "EXTERNAL", timeCategory: "UNDER_48H", paymentStatus: "UNPAID", paymentAmount: 0, hasAssignment: false });
+      form.setFieldsValue({
+        executionDate: defaultDate,
+        form: "EXTERNAL",
+        timeCategory: "UNDER_48H",
+        paymentAmount: 0,
+        paymentDocs: [],
+      });
     } else {
       form.setFieldsValue({
         ...item,
         executionDate: dayjs(item.executionDate),
-        officers: item.officers.map((o) => o._id),
+        signers: [...item.officers.map((o) => o._id), ...splitNames(item.participants)],
+        // Form dùng Checkbox.Group → mảng các mục đã tích
+        paymentDocs: PAYMENT_DOCS.filter((d) => paymentDocsOf(item)[d.key]).map((d) => d.key),
       });
     }
   }, [item, form, defaultDate]);
@@ -518,7 +582,32 @@ function AutopsyForm({
     const v = await form.validateFields();
     setSaving(true);
     try {
-      const payload = { ...v, executionDate: toNoonISO(v.executionDate), corpseName: v.corpseName.trim() };
+      const checked: string[] = v.paymentDocs || [];
+      const paymentDocs = Object.fromEntries(PAYMENT_DOCS.map((d) => [d.key, checked.includes(d.key)])) as unknown as IPaymentDocs;
+      // Tách "Người ký biên bản": giá trị là id cán bộ → officers; còn lại (gõ tay) → participants
+      const officers: string[] = [];
+      const free: string[] = [];
+      for (const raw of (v.signers || []) as string[]) {
+        const s = raw.trim();
+        if (!s) continue;
+        const byId = signerOptions.find((o) => o.value === s);
+        const byName = signerOptions.find((o) => String(o.label).toLowerCase() === s.toLowerCase());
+        const id = (byId || byName)?.value as string | undefined;
+        if (id) {
+          if (!officers.includes(id)) officers.push(id);
+        } else if (!free.includes(s)) free.push(s.replace(/,/g, " "));
+      }
+      const rest = { ...v };
+      delete rest.signers;
+      const payload = {
+        ...rest,
+        officers,
+        participants: free.join(", "),
+        executionDate: toNoonISO(v.executionDate),
+        corpseName: v.corpseName.trim(),
+        coordinatingUnit: v.coordinatingUnit ?? null,
+        paymentDocs,
+      };
       if (isEdit) await autopsyApi.update((item as IAutopsyItem)._id, payload);
       else await autopsyApi.add(payload);
       message.success(isEdit ? "Đã cập nhật biên bản" : "Đã thêm biên bản");
@@ -547,7 +636,7 @@ function AutopsyForm({
         <Row gutter={12}>
           <Col xs={24} sm={8}>
             <Form.Item name="executionDate" label="Ngày khám nghiệm" rules={[{ required: true, message: "Chọn ngày" }]}>
-              <DatePicker popupAlign={POPUP_FIT} format="DD/MM/YYYY" style={{ width: "100%" }} />
+              <DatePicker popupAlign={POPUP_FIT} format="DD/MM/YYYY" style={{ width: "100%" }} disabledDate={disabledClosedDate} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={10}>
@@ -581,11 +670,25 @@ function AutopsyForm({
         <Form.Item name="summary" label="Tóm tắt">
           <Input.TextArea rows={3} />
         </Form.Item>
-        <Form.Item name="officers" label="Cán bộ thực hiện" rules={[{ required: true, message: "Chọn ít nhất 1 cán bộ" }]}>
-          <Select mode="multiple" options={options} optionFilterProp="label" placeholder="Chọn cán bộ" />
+        <Form.Item
+          name="signers"
+          label="Người ký biên bản"
+          extra="Chọn cán bộ trong danh sách, hoặc gõ tên người ngoài rồi nhấn Enter"
+          rules={[{ required: true, type: "array", min: 1, message: "Nhập ít nhất 1 người ký" }]}
+        >
+          <Select
+            mode="tags"
+            options={signerOptions}
+            optionFilterProp="label"
+            tokenSeparators={[","]}
+            placeholder="Chọn cán bộ hoặc gõ tên"
+          />
         </Form.Item>
-        <Form.Item name="participants" label="Người tham gia khác">
-          <Input />
+        <Form.Item name="coordinatingUnit" label="Đơn vị phối hợp">
+          <Radio.Group options={OPTIONS.coordinatingUnit} optionType="button" />
+        </Form.Item>
+        <Form.Item name="paymentDocs" label="Hồ sơ thanh toán">
+          <Checkbox.Group options={PAYMENT_DOCS.map((d) => ({ value: d.key, label: d.label }))} />
         </Form.Item>
         <Row gutter={12}>
           <Col xs={24} sm={8}>
@@ -597,16 +700,6 @@ function AutopsyForm({
                 formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}
                 parser={(v) => Number((v || "").replace(/\./g, "")) as 0}
               />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={8}>
-            <Form.Item name="paymentStatus" label="Thanh toán">
-              <Select options={OPTIONS.paymentStatus} />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={8}>
-            <Form.Item name="hasAssignment" label="Có danh sách phân công" valuePropName="checked">
-              <Switch />
             </Form.Item>
           </Col>
         </Row>

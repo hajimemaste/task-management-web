@@ -14,6 +14,7 @@ import {
   MenuOutlined,
   MoonOutlined,
   ProfileOutlined,
+  ExperimentOutlined,
   SettingOutlined,
   SunOutlined,
   TeamOutlined,
@@ -31,7 +32,8 @@ type Section = "main" | "admin" | "personal";
 /** adminOnly: chỉ hiện với quản trị viên (giống menu "Admin" trên app) */
 const NAV: { key: string; icon: ReactNode; label: string; section: Section; adminOnly?: boolean }[] = [
   { key: "/", icon: <DashboardOutlined />, label: "Tổng quan", section: "main" },
-  { key: "/tasks", icon: <ProfileOutlined />, label: "Tham mưu", section: "main" },
+  { key: "/tasks", icon: <ProfileOutlined />, label: "Tham mưu, tổng hợp", section: "main" },
+  { key: "/expertise", icon: <ExperimentOutlined />, label: "Trợ lý giám định", section: "main" },
   { key: "/professional", icon: <FileSearchOutlined />, label: "Chuyên môn", section: "main" },
   { key: "/autopsy", icon: <AuditOutlined />, label: "Pháp y", section: "main" },
   { key: "/statistics", icon: <BarChartOutlined />, label: "Thống kê", section: "admin" },

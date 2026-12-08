@@ -8,6 +8,7 @@ import {
   CameraOutlined,
   CheckCircleFilled,
   CopyOutlined,
+  InboxOutlined,
   GoogleOutlined,
   LockOutlined,
   MailOutlined,
@@ -25,13 +26,16 @@ import { useAuth } from "@/auth/AuthContext";
 import { useThemeMode } from "@/theme/ThemeContext";
 import { MetaTag, PageHeader, UserAvatar, POPUP_FIT } from "@/components/common";
 import { AchievementCards } from "@/components/ProfileDrawer";
+import ArchivePanel from "@/components/ArchivePanel";
 import {
   AUTOPSY_FORM,
   CASE_PROGRESS,
   CASE_TYPE,
   NOTIFICATION_TYPE,
   PAYMENT_STATUS,
-  TASK_CATEGORY,
+  TM_CATEGORY,
+  GD_FIELD,
+  TASK_LEVEL,
   TASK_STATUS,
   TIME_CATEGORY,
 } from "@/constants";
@@ -40,7 +44,9 @@ import { fmtDate } from "@/utils/format";
 const { Text } = Typography;
 
 const CATALOGS = [
-  { title: "Loại công tác (tham mưu)", map: TASK_CATEGORY },
+  { title: "Loại công tác (tham mưu, tổng hợp)", map: TM_CATEGORY },
+  { title: "Lĩnh vực (trợ lý giám định)", map: GD_FIELD },
+  { title: "Cấp tham mưu", map: TASK_LEVEL },
   { title: "Trạng thái nhiệm vụ", map: TASK_STATUS },
   { title: "Loại vụ (chuyên môn)", map: CASE_TYPE },
   { title: "Tiến độ hồ sơ", map: CASE_PROGRESS },
@@ -52,7 +58,7 @@ const CATALOGS = [
 
 const ROLE_LABEL = { admin: "Quản trị viên", dev: "Dev / Test", user: "Cán bộ" } as const;
 
-type SectionKey = "profile" | "security" | "achievement" | "appearance" | "catalog";
+type SectionKey = "profile" | "security" | "achievement" | "appearance" | "catalog" | "archive";
 
 /** Độ mạnh mật khẩu 0–4 (độ dài, chữ hoa/thường, số, ký tự đặc biệt) */
 const passwordScore = (pw = "") => {
@@ -108,6 +114,7 @@ export default function Settings() {
         ...(!isAdmin ? [{ key: "achievement", icon: <TrophyOutlined />, label: "Thành tích" }] : []),
         { key: "appearance", icon: <BgColorsOutlined />, label: "Giao diện & hệ thống" },
         ...(isAdmin ? [{ key: "catalog", icon: <AppstoreOutlined />, label: "Danh mục hệ thống" }] : []),
+        ...(isAdmin ? [{ key: "archive", icon: <InboxOutlined />, label: "Chốt sổ cuối năm" }] : []),
       ] as { key: SectionKey; icon: ReactNode; label: string }[],
     [isAdmin],
   );
@@ -464,6 +471,17 @@ export default function Settings() {
                     <b>{user?.role ? ROLE_LABEL[user.role] : "—"}</b>
                   </div>
                 </div>
+              </>
+            )}
+
+            {section === "archive" && (
+              <>
+                <SectionHead
+                  icon={<InboxOutlined />}
+                  title="Chốt sổ cuối năm"
+                  desc="Sao lưu dữ liệu cả năm ra Excel và chuyển năm cũ sang chế độ lưu trữ (chỉ xem)"
+                />
+                <ArchivePanel />
               </>
             )}
 
