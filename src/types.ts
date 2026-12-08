@@ -294,3 +294,37 @@ export interface IArchiveInfo {
   closedYear: number | null;
   currentYear: number;
 }
+
+// ================= SỐ LIỆU CAX =================
+/** Danh mục dùng chung CM ↔ CAX: phường/xã + loại vụ thêm mới (mã CUSTOM_n) */
+export interface ICatalog {
+  wards: string[];
+  caseTypes: { code: string; label: string }[];
+}
+
+/** 1 ô số liệu: phường/xã × loại vụ */
+export interface ICaxCell {
+  w: string;
+  t: string;
+  n: number;
+}
+
+export interface ICaxMonth {
+  month: number; // 1–12
+  cells: ICaxCell[];
+  notes: string;
+  fileName?: string;
+  uploadedBy?: { _id: string; name: string } | string | null;
+  uploadedAt?: string;
+}
+
+export interface ICaxReport {
+  year: number;
+  title: string;
+  caseTypes: string[];
+  wards: string[];
+  months: ICaxMonth[];
+  /** false = năm chưa có dữ liệu, đang dùng cấu hình mặc định */
+  exists: boolean;
+  updatedAt?: string;
+}

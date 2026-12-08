@@ -18,8 +18,10 @@ import {
   SettingOutlined,
   SunOutlined,
   TeamOutlined,
+  TableOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
+import { useCatalog } from "@/hooks/useCatalog";
 import { useAuth } from "@/auth/AuthContext";
 import { useThemeMode } from "@/theme/ThemeContext";
 import { useRealtime } from "@/hooks/useRealtime";
@@ -37,6 +39,7 @@ const NAV: { key: string; icon: ReactNode; label: string; section: Section; admi
   { key: "/professional", icon: <FileSearchOutlined />, label: "Chuyên môn", section: "main" },
   { key: "/autopsy", icon: <AuditOutlined />, label: "Pháp y", section: "main" },
   { key: "/statistics", icon: <BarChartOutlined />, label: "Thống kê", section: "admin" },
+  { key: "/cax", icon: <TableOutlined />, label: "Số liệu CAX", section: "admin" },
   { key: "/colleagues", icon: <ContactsOutlined />, label: "Cán bộ", section: "admin" },
   { key: "/users", icon: <TeamOutlined />, label: "Quản lý tài khoản", section: "admin", adminOnly: true },
   { key: "/files", icon: <FolderOpenOutlined />, label: "Tệp đính kèm", section: "admin", adminOnly: true },
@@ -61,6 +64,7 @@ const readCollapsed = () => {
 
 export default function AppLayout() {
   const { user, isAdmin, isMaster, isDev, logout } = useAuth();
+  useCatalog(); // nạp danh mục phường/xã + loại vụ thêm mới (dùng chung CM ↔ CAX)
   const { modal } = App.useApp();
   const confirmLogout = () =>
     modal.confirm({

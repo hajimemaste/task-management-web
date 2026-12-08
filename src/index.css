@@ -2836,3 +2836,14 @@ a, button, [role="button"], .ant-btn, .nav-pill, .icon-btn { touch-action: manip
   .stats-card .ant-card-head .ant-segmented-item-label { padding-inline: 4px; font-size: 13px; }
   .stats-card .ant-card-head .ant-segmented-item-icon { display: none; }
 }
+
+/* Số liệu CAX: tên phường/xã ở tiêu đề cột xuống dòng gọn */
+.cax-ward-head {
+  display: block;
+  white-space: normal;
+  line-height: 1.25;
+  font-size: 12px;
+}
+.cax-total-row td {
+  background: rgba(245, 158, 11, 0.08);
+}

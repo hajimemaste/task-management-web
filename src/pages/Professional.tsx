@@ -44,8 +44,9 @@ import dayjs, { type Dayjs } from "dayjs";
 import { professionalApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
 import { ExpandableText, MetaTag, MonthSwitcher, OfficerTags, PageHeader, StatCard, stackColumns, POPUP_FIT } from "@/components/common";
-import { CASE_INVOLVEMENT, CASE_PROGRESS, CASE_TYPE, DONE_PROGRESS, OPTIONS, RECORD_PARTS, WARDS } from "@/constants";
+import { CASE_INVOLVEMENT, CASE_PROGRESS, CASE_TYPE, DONE_PROGRESS, OPTIONS, RECORD_PARTS } from "@/constants";
 import { useArchive } from "@/hooks/useArchive";
+import { useCatalog } from "@/hooks/useCatalog";
 import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
 import { professionalColumns, recordNames } from "@/utils/reportColumns";
 import ExportExcelModal, { monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
@@ -77,6 +78,7 @@ export default function Professional() {
 }
 
 function ProfessionalMonth() {
+  useCatalog(); // loại vụ thêm mới ở tab CAX → hiện ngay trong bộ lọc / form
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -496,10 +498,11 @@ function ProfessionalForm({
   const { message } = App.useApp();
   const { options } = useActiveUsers();
   const { disabledClosedDate } = useArchive();
+  const { wards } = useCatalog();
   const wardOptions = useMemo(() => {
-    const names = WARDS.length ? WARDS : [...new Set((wardSuggestions || []).map((i) => i.ward?.trim()).filter((w): w is string => !!w))].sort();
+    const names = wards.length ? wards : [...new Set((wardSuggestions || []).map((i) => i.ward?.trim()).filter((w): w is string => !!w))].sort();
     return names.map((w) => ({ value: w }));
-  }, [wardSuggestions]);
+  }, [wardSuggestions, wards]);
   const [saving, setSaving] = useState(false);
   const isEdit = !!item && item !== "new";
   const hasImages = Form.useWatch("hasImages", form);

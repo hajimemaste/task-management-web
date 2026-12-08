@@ -17,6 +17,7 @@ import type {
   TaskStatus,
   TmCategory,
   TimeCategory,
+  ICatalog,
 } from "./types";
 
 type Meta = { label: string; color: string };
@@ -209,8 +210,32 @@ export const OPTIONS = {
 export const GENDER: Record<number, string> = { 1: "Nam", 0: "Nữ" };
 
 /**
- * Danh sách 40 phường/xã (địa bàn) — khách gửi trong file Excel qua Zalo, CHƯA có trong repo.
- * Khi có file: điền tên vào mảng này (đúng thứ tự trong file). Khi mảng trống, ô "Địa bàn" vẫn
- * cho gõ tự do và gợi ý từ các tên đã nhập.
+ * 40 phường/xã (địa bàn) — đúng thứ tự cột B..AO trong file "SO LIEU KHAM NGHIEM HIEN TRUONG 2026.xlsx"
+ * (Google Drive của khách). Ô "Địa bàn" vẫn cho gõ tự do nếu cần tên khác.
+ * Đây là giá trị mặc định — danh sách thật nạp từ máy chủ (registerCatalog), admin thêm được ở tab Số liệu CAX.
  */
-export const WARDS: string[] = [];
+export const WARDS: string[] = [
+  "Phong Điền", "Phong Thái", "Phong Dinh", "Phong Phú", "Phong Quảng",
+  "Hương Trà", "Kim Trà", "Kim Long", "Hương An", "Phú Xuân",
+  "Thuận An", "Hóa Châu", "Mỹ Thượng", "Vỹ Dạ", "Thuận Hóa",
+  "An Cựu", "Thủy Xuân", "Thanh Thủy", "Hương Thủy", "Phú Bài",
+  "Dương Nổ", "Đan Điền", "Quảng Điền", "Bình Điền", "Phú Vinh",
+  "Phú Hồ", "Phú Vang", "Vinh Lộc", "Hưng Lộc", "Lộc An",
+  "Phú Lộc", "Chân Mây - Lăng Cô", "Long Quảng", "Nam Đông", "Khe Tre",
+  "A Lưới 1", "A Lưới 2", "A Lưới 3", "A Lưới 4", "A Lưới 5",
+];
+
+/** Loại vụ thêm mới (ngoài 20 loại cố định) — màu chung */
+const CUSTOM_CASE_COLOR = "default";
+
+/**
+ * Nạp danh mục dùng chung với tab Số liệu CAX (GET /api/cax/catalog — hook useCatalog):
+ * thêm loại vụ mới vào CASE_TYPE / OPTIONS.caseType và thay danh sách WARDS.
+ * Component cần cập nhật ngay khi danh mục đổi thì gọi useCatalog() để re-render.
+ */
+export const registerCatalog = (c: ICatalog) => {
+  const map = CASE_TYPE as Record<string, Meta>;
+  for (const t of c.caseTypes) map[t.code] = { label: t.label, color: CUSTOM_CASE_COLOR };
+  OPTIONS.caseType = toOptions(CASE_TYPE);
+  if (c.wards.length) WARDS.splice(0, WARDS.length, ...c.wards);
+};

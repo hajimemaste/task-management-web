@@ -2,6 +2,9 @@ import http from "./http";
 import type {
   AccountStatus,
   IArchiveInfo,
+  ICatalog,
+  ICaxCell,
+  ICaxReport,
   IAutopsyItem,
   IDashboard,
   IDropboxEntry,
@@ -226,6 +229,31 @@ export const archiveApi = {
   info: () => http.get<Wrapped<IArchiveInfo>>("/api/archive").then((r) => r.data),
   close: (year: number) => http.post<Wrapped<IArchiveInfo>>("/api/archive/close", { year }).then((r) => r.data),
   reopen: () => http.post<Wrapped<IArchiveInfo>>("/api/archive/reopen").then((r) => r.data),
+};
+
+// ================= SỐ LIỆU CAX =================
+export interface CaxUploadMonth {
+  month: number;
+  cells: ICaxCell[];
+  notes?: string;
+  fileName?: string;
+}
+
+export const caxApi = {
+  catalog: () => http.get<Wrapped<ICatalog>>("/api/cax/catalog").then((r) => r.data),
+  addWard: (name: string) =>
+    http.post<Wrapped<{ catalog: ICatalog; name: string; created: boolean }>>("/api/cax/catalog/wards", { name }).then((r) => r.data),
+  addCaseType: (label: string) =>
+    http
+      .post<Wrapped<{ catalog: ICatalog; caseType: { code: string; label: string }; created: boolean }>>("/api/cax/catalog/case-types", { label })
+      .then((r) => r.data),
+  years: () => http.get<Wrapped<number[]>>("/api/cax/years").then((r) => r.data),
+  get: (year: number) => http.get<Wrapped<ICaxReport>>(`/api/cax/${year}`).then((r) => r.data),
+  saveConfig: (year: number, body: { title?: string; caseTypes?: string[]; wards?: string[] }) =>
+    http.put<Wrapped<ICaxReport>>(`/api/cax/${year}/config`, body).then((r) => r.data),
+  upload: (year: number, months: CaxUploadMonth[], mode: "merge" | "replace") =>
+    http.post<Wrapped<ICaxReport>>(`/api/cax/${year}/upload`, { months, mode }).then((r) => r.data),
+  clearMonth: (year: number, month: number) => http.delete<Wrapped<ICaxReport>>(`/api/cax/${year}/months/${month}`).then((r) => r.data),
 };
 
 // ================= NOTIFICATIONS =================
