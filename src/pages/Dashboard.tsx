@@ -84,7 +84,21 @@ export default function Dashboard() {
   const d = dashboard.data;
 
   // ===== Phân tích dữ liệu tháng =====
-  const monthTasks = useMemo(() => tasks.data || [], [tasks.data]);
+  const allMonthTasks = useMemo(() => tasks.data || [], [tasks.data]);
+  // Tham mưu, tổng hợp (task cũ không có module = TM) và Trợ lý giám định tách riêng
+  const monthTasks = useMemo(() => allMonthTasks.filter((t) => t.module !== "GD"), [allMonthTasks]);
+  const gdTasks = useMemo(() => allMonthTasks.filter((t) => t.module === "GD"), [allMonthTasks]);
+  const gdByStatus = useMemo(
+    () =>
+      (Object.keys(TASK_STATUS) as TaskStatus[])
+        .filter((s) => s !== "CANCELLED")
+        .map((s) => ({ key: s, label: TASK_STATUS[s].label, value: gdTasks.filter((t) => t.status === s).length, color: TASK_STATUS[s].hex })),
+    [gdTasks],
+  );
+  const gdOverdue = gdByStatus.find((s) => s.key === "OVERDUE")?.value || 0;
+  /** Mở đúng tab (Tham mưu / Trợ lý giám định) và hiện luôn chi tiết nhiệm vụ */
+  const openTask = (t: { _id: string; module?: string }) => navigate(`${t.module === "GD" ? "/expertise" : "/tasks"}?open=${t._id}`);
+  const monthQs = `month=${m}&year=${y}`;
   const byStatus = useMemo(
     () =>
       (Object.keys(TASK_STATUS) as TaskStatus[])
@@ -217,9 +231,9 @@ export default function Dashboard() {
 
       {/* ===== Theo tháng ===== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} lg={12}>
+        <Col xs={24} lg={12} xxl={8}>
           <SplitBarCard
-            title={`Tình trạng nhiệm vụ tháng ${m}`}
+            title={`Tham mưu, tổng hợp tháng ${m}`}
             onOpen={() => navigate("/tasks")}
             items={byStatusKeyed.map((s) => ({ ...s, onClick: () => navigate(`/tasks?status=${s.key}`) }))}
             totals={[
@@ -233,28 +247,40 @@ export default function Dashboard() {
             }
           />
         </Col>
-        <Col xs={24} lg={12}>
+        <Col xs={24} lg={12} xxl={8}>
+          <SplitBarCard
+            title={`Trợ lý giám định tháng ${m}`}
+            onOpen={() => navigate("/expertise")}
+            items={gdByStatus.map((s) => ({ ...s, onClick: () => navigate(`/expertise?status=${s.key}`) }))}
+            totals={[
+              { value: gdTasks.filter((t) => t.status === "COMPLETED").length, label: "Hoàn thành" },
+              { value: gdTasks.filter((t) => t.status !== "CANCELLED").length, label: "Tổng nhiệm vụ" },
+            ]}
+            warning={gdOverdue > 0 ? `Có ${gdOverdue} nhiệm vụ giám định quá hạn trong tháng.` : undefined}
+          />
+        </Col>
+        <Col xs={24} xxl={8}>
           <HeroRingCard
             title={isAdmin ? `Chuyên môn tháng ${m}` : `Chuyên môn của tôi · tháng ${m}`}
             percent={proItems.length ? (proDone / proItems.length) * 100 : 0}
             center={`${proDone} hồ sơ`}
             caption={`trên tổng ${proItems.length}`}
-            onOpen={() => navigate("/professional")}
+            onOpen={() => navigate(`/professional?${monthQs}`)}
             tiles={[
               {
                 value: `${proItems.length - proDone} hồ sơ`,
                 label: "Đang thực hiện",
-                onClick: () => navigate("/professional"),
+                onClick: () => navigate(`/professional?${monthQs}`),
               },
               {
                 value: `${auItems.length} vụ · ${missingDocs.length} thiếu hồ sơ TT`,
                 label: "Pháp y",
-                onClick: () => navigate("/autopsy"),
+                onClick: () => navigate(`/autopsy?${monthQs}`),
               },
               {
                 value: fmtMoney(auAmount),
                 label: "Tiền khám nghiệm trong tháng",
-                onClick: () => navigate("/autopsy"),
+                onClick: () => navigate(`/autopsy?${monthQs}`),
               },
             ]}
           />
@@ -268,13 +294,13 @@ export default function Dashboard() {
           </Card>
         </Col>
         <Col xs={24} xl={10}>
-          <Card title={`Nhiệm vụ tháng ${m} theo trạng thái`}>
+          <Card title={`Tham mưu, tổng hợp tháng ${m} theo trạng thái`}>
             {(!tasks.data && (waiting || tasks.isLoading)) ? <Skeleton active /> : <HBarChart data={byStatus} unit="nhiệm vụ" />}
           </Card>
         </Col>
 
         <Col xs={24} xl={12}>
-          <Card title={`Nhiệm vụ tháng ${m} theo loại công tác`}>
+          <Card title={`Tham mưu, tổng hợp tháng ${m} theo loại công tác`}>
             {(!tasks.data && (waiting || tasks.isLoading)) ? <Skeleton active /> : <HBarChart data={byCategory} unit="nhiệm vụ" color="#6250d6" />}
           </Card>
         </Col>
@@ -294,7 +320,7 @@ export default function Dashboard() {
               dataSource={(d?.pendingApprovalTasks || []).slice(0, 6)}
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có nhiệm vụ chờ duyệt" /> }}
               renderItem={(t) => (
-                <div className="list-item-hover" onClick={() => navigate(`/tasks?open=${t._id}`)}>
+                <div className="list-item-hover" onClick={() => openTask(t)}>
                   <Flex justify="space-between" gap={12}>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="truncate" style={{ fontWeight: 500 }}>{t.title}</div>
@@ -318,7 +344,7 @@ export default function Dashboard() {
               renderItem={(t) => {
                 const days = dayjs(t.deadline).startOf("day").diff(dayjs().startOf("day"), "day");
                 return (
-                  <div className="list-item-hover" onClick={() => navigate(`/tasks?open=${t._id}`)}>
+                  <div className="list-item-hover" onClick={() => openTask(t)}>
                     <Flex justify="space-between" gap={12} align="center">
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="truncate" style={{ fontWeight: 500 }}>{t.title}</div>
@@ -338,7 +364,7 @@ export default function Dashboard() {
         </Col>
 
         <Col xs={24} xl={10}>
-          <Card title="Hồ sơ sắp / đã quá hạn nộp" extra={<Typography.Link onClick={() => navigate("/professional")}>Mở hồ sơ</Typography.Link>}>
+          <Card title="Hồ sơ sắp / đã quá hạn nộp" extra={<Typography.Link onClick={() => navigate(`/professional?${monthQs}`)}>Mở hồ sơ</Typography.Link>}>
             <List
               loading={(!pros.data && (waiting || pros.isLoading))}
               dataSource={proDeadlines}
@@ -346,7 +372,7 @@ export default function Dashboard() {
               renderItem={(i) => {
                 const days = dayjs(i.submissionDeadline).startOf("day").diff(dayjs().startOf("day"), "day");
                 return (
-                  <div className="list-item-hover">
+                  <div className="list-item-hover" onClick={() => navigate(`/professional?${monthQs}&view=${i._id}`)}>
                     <Flex justify="space-between" gap={12} align="center">
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="truncate" style={{ fontWeight: 500 }}>{i.content}</div>

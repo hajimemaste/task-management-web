@@ -127,6 +127,16 @@ function ProfessionalMonth() {
     queryFn: () => professionalApi.filter({ month: m, year: y }),
   });
 
+  // ?view=<id>: mở thẳng chi tiết 1 dòng (bấm từ trang Tổng quan / thông báo)
+  const viewId = params.get("view");
+  useEffect(() => {
+    if (!viewId || !monthAll.data) return;
+    const found = monthAll.data.find((i) => i._id === viewId);
+    if (found) setViewing(found);
+    params.delete("view");
+    setParams(params, { replace: true });
+  }, [viewId, monthAll.data, params, setParams]);
+
   const rows = useMemo(
     () =>
       (monthAll.data || [])
