@@ -4,8 +4,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Card, Col, Empty, Flex, List, Row, Segmented, Skeleton, Tag, Typography } from "antd";
 import {
   BellOutlined,
-  CheckCircleOutlined,
   ExclamationCircleOutlined,
+  ExperimentOutlined,
+  FileDoneOutlined,
+  FileSearchOutlined,
   HourglassOutlined,
   ProfileOutlined,
   UserAddOutlined,
@@ -204,15 +206,22 @@ export default function Dashboard() {
         />
       )}
 
-      {/* ===== Toàn hệ thống ===== */}
+      {/* ===== Toàn hệ thống (cán bộ: số liệu của mình · admin/master: tổng đơn vị) ===== */}
       <Row gutter={[16, 16]}>
         {[
-          { label: isAdmin ? "Tổng nhiệm vụ" : "Nhiệm vụ của tôi", value: d?.stats.totalTask, icon: <ProfileOutlined />, color: "#6C3BEA", to: "/tasks" },
-          { label: "Đã hoàn thành", value: d?.stats.completedTask, icon: <CheckCircleOutlined />, color: "#10B981", to: "/tasks?status=COMPLETED" },
+          { label: "Lượt KNHT", value: d?.stats.knhtTotal, icon: <FileSearchOutlined />, color: "#6C3BEA", to: "/professional",
+            hint: isAdmin ? "Toàn đơn vị" : "Lượt có tên bạn" },
+          { label: "Hồ sơ KNHT hoàn thành", value: d?.stats.knhtDone, icon: <FileDoneOutlined />, color: "#10B981", to: "/professional",
+            hint: d?.stats.knhtTotal ? `${Math.round(((d.stats.knhtDone || 0) / d.stats.knhtTotal) * 100)}% số lượt` : undefined },
+          { label: "Tham mưu, tổng hợp", value: d?.stats.tmTask, icon: <ProfileOutlined />, color: "#2A78D6", to: "/tasks",
+            hint: `${d?.stats.tmCompleted || 0} đã hoàn thành` },
+          { label: "Trợ lý giám định", value: d?.stats.gdTask, icon: <ExperimentOutlined />, color: "#0EA5A4", to: "/expertise",
+            hint: `${d?.stats.gdCompleted || 0} đã hoàn thành` },
           { label: "Chờ phê duyệt", value: d?.pendingApprovalTasks.length, icon: <HourglassOutlined />, color: "#F59E0B", to: "/tasks?status=PENDING_APPROVAL" },
-          { label: "Quá hạn", value: d?.stats.overdueTask, icon: <ExclamationCircleOutlined />, color: "#EF4444", to: "/tasks?status=OVERDUE" },
+          { label: "Quá hạn", value: d?.stats.overdueTask, icon: <ExclamationCircleOutlined />, color: "#EF4444", to: "/tasks?status=OVERDUE",
+            hint: d?.todayTasks ? `${d.todayTasks} việc đến hạn hôm nay` : undefined },
         ].map((s) => (
-          <Col xs={12} xl={6} key={s.label}>
+          <Col xs={12} md={8} xxl={4} key={s.label}>
             {loadingTop ? (
               <Card><Skeleton active paragraph={{ rows: 1 }} /></Card>
             ) : (
@@ -221,7 +230,7 @@ export default function Dashboard() {
                 value={s.value ?? 0}
                 icon={s.icon}
                 color={s.color}
-                hint={s.to === "/tasks" ? `${d?.todayTasks || 0} việc đến hạn hôm nay` : undefined}
+                hint={s.hint}
                 onClick={() => navigate(s.to)}
               />
             )}

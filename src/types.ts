@@ -293,6 +293,14 @@ export interface IDashboard {
     completedTask: number;
     pendingTask: number;
     overdueTask: number;
+    /** Theo mảng (không tính đã huỷ) — cán bộ: của mình; admin/master: toàn đơn vị */
+    tmTask?: number;
+    tmCompleted?: number;
+    gdTask?: number;
+    gdCompleted?: number;
+    /** Số lượt KNHT (mục hồ sơ Chuyên môn) và số hồ sơ đã hoàn thành */
+    knhtTotal?: number;
+    knhtDone?: number;
   };
   urgentTasks: ITask[];
   pendingApprovalTasks: ITask[];
