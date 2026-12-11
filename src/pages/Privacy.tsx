@@ -120,9 +120,10 @@ export default function Privacy() {
             <li>Xem và chỉnh sửa thông tin cá nhân trong mục Hồ sơ của Ứng dụng.</li>
             <li>Đổi mật khẩu, đăng xuất khỏi thiết bị bất kỳ lúc nào.</li>
             <li>
-              <b>Yêu cầu xoá tài khoản:</b> liên hệ quản trị viên của đơn vị. Tài khoản và dữ liệu cá nhân sẽ được
-              xoá hoặc ẩn danh trong vòng 30 ngày; dữ liệu công việc thuộc hồ sơ của đơn vị có thể được giữ lại
-              theo quy định lưu trữ.
+              <b>Xoá tài khoản:</b> trong ứng dụng di động, vào <i>Menu → Bảo mật → Xoá tài khoản</i>. Thông tin
+              cá nhân (họ tên, email, số điện thoại, ảnh đại diện) bị xoá ngay và tài khoản không thể đăng nhập lại;
+              dữ liệu công việc thuộc hồ sơ của đơn vị được giữ lại dưới tên “Tài khoản đã xoá”. Bạn cũng có thể
+              liên hệ quản trị viên của đơn vị để yêu cầu xoá.
             </li>
           </ul>
         </Section>
