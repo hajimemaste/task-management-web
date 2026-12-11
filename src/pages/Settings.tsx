@@ -8,6 +8,7 @@ import {
   CameraOutlined,
   CheckCircleFilled,
   CopyOutlined,
+  DatabaseOutlined,
   InboxOutlined,
   GoogleOutlined,
   LockOutlined,
@@ -27,6 +28,7 @@ import { useThemeMode } from "@/theme/ThemeContext";
 import { MetaTag, PageHeader, UserAvatar, POPUP_FIT } from "@/components/common";
 import { AchievementCards } from "@/components/ProfileDrawer";
 import ArchivePanel from "@/components/ArchivePanel";
+import DemoDataPanel from "@/components/DemoDataPanel";
 import {
   AUTOPSY_FORM,
   CASE_PROGRESS,
@@ -58,7 +60,7 @@ const CATALOGS = [
 
 const ROLE_LABEL = { admin: "Quản trị viên", dev: "Dev / Test", user: "Cán bộ" } as const;
 
-type SectionKey = "profile" | "security" | "achievement" | "appearance" | "catalog" | "archive";
+type SectionKey = "profile" | "security" | "achievement" | "appearance" | "catalog" | "archive" | "demo";
 
 /** Độ mạnh mật khẩu 0–4 (độ dài, chữ hoa/thường, số, ký tự đặc biệt) */
 const passwordScore = (pw = "") => {
@@ -93,7 +95,7 @@ const SectionHead = ({ icon, title, desc, extra }: { icon: ReactNode; title: str
 );
 
 export default function Settings() {
-  const { user, isAdmin, refreshProfile } = useAuth();
+  const { user, isAdmin, isDev, refreshProfile } = useAuth();
   const { mode, toggle } = useThemeMode();
   const { message } = App.useApp();
   const [profileForm] = Form.useForm();
@@ -115,8 +117,9 @@ export default function Settings() {
         { key: "appearance", icon: <BgColorsOutlined />, label: "Giao diện & hệ thống" },
         ...(isAdmin ? [{ key: "catalog", icon: <AppstoreOutlined />, label: "Danh mục hệ thống" }] : []),
         ...(isAdmin ? [{ key: "archive", icon: <InboxOutlined />, label: "Chốt sổ cuối năm" }] : []),
+        ...(isDev ? [{ key: "demo", icon: <DatabaseOutlined />, label: "Dữ liệu mẫu (dev)" }] : []),
       ] as { key: SectionKey; icon: ReactNode; label: string }[],
-    [isAdmin],
+    [isAdmin, isDev],
   );
 
   /** Ảnh đại diện lưu trên Firebase Storage giống app mobile */
@@ -471,6 +474,13 @@ export default function Settings() {
                     <b>{user?.role ? ROLE_LABEL[user.role] : "—"}</b>
                   </div>
                 </div>
+              </>
+            )}
+
+            {section === "demo" && isDev && (
+              <>
+                <SectionHead icon={<DatabaseOutlined />} title="Dữ liệu mẫu (dev)" desc="Nạp / xoá dữ liệu giả trong vùng test của tài khoản dev" />
+                <DemoDataPanel />
               </>
             )}
 
