@@ -9,6 +9,7 @@ const Register = lazy(() => import("@/pages/auth/Register"));
 const VerifyOtp = lazy(() => import("@/pages/auth/VerifyOtp"));
 const ForgotPassword = lazy(() => import("@/pages/auth/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/auth/ResetPassword"));
+const Privacy = lazy(() => import("@/pages/Privacy"));
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const Users = lazy(() => import("@/pages/Users"));
@@ -57,6 +58,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/privacy" element={page(<Privacy />)} />
         <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
         <Route path="/verify-otp" element={<GuestOnly><VerifyOtp /></GuestOnly>} />
         <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />

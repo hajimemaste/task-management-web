@@ -69,6 +69,9 @@ export default function Login() {
       footer={
         <>
           Chưa có tài khoản? <Link to="/register">Đăng ký</Link>
+          <div style={{ marginTop: 8, fontSize: 12 }}>
+            <Link to="/privacy">Chính sách quyền riêng tư</Link>
+          </div>
         </>
       }
     >
