@@ -145,7 +145,7 @@ export default function Privacy() {
         <Section title="10. Liên hệ">
           <Paragraph>
             Mọi câu hỏi về quyền riêng tư hoặc yêu cầu liên quan đến dữ liệu, vui lòng liên hệ quản trị viên của
-            đơn vị.
+            đơn vị hoặc gửi email tới <a href="mailto:daihung.dev@gmail.com">daihung.dev@gmail.com</a>.
           </Paragraph>
         </Section>
 
