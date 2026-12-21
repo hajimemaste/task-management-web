@@ -245,6 +245,7 @@ export const archiveApi = {
 // ================= SỐ LIỆU CAX =================
 export interface CaxUploadMonth {
   month: number;
+  week?: number;
   cells: ICaxCell[];
   notes?: string;
   fileName?: string;
@@ -264,10 +265,17 @@ export const caxApi = {
     http.put<Wrapped<ICaxReport>>(`/api/cax/${year}/config`, body).then((r) => r.data),
   upload: (year: number, months: CaxUploadMonth[], mode: "merge" | "replace") =>
     http.post<Wrapped<ICaxReport>>(`/api/cax/${year}/upload`, { months, mode }).then((r) => r.data),
-  clearMonth: (year: number, month: number) => http.delete<Wrapped<ICaxReport>>(`/api/cax/${year}/months/${month}`).then((r) => r.data),
-  /** Nhập tay trên bảng: ghi đè từng ô của 1 tháng (n = 0 → xoá ô); notes có thì sửa ghi chú tháng */
-  setCells: (year: number, month: number, cells: { w: string; t: string; n: number }[], notes?: string) =>
-    http.patch<Wrapped<ICaxReport>>(`/api/cax/${year}/months/${month}/cells`, { cells, notes }).then((r) => r.data),
+  clearMonth: (year: number, month: number, week?: number) =>
+    http.delete<Wrapped<ICaxReport>>(`/api/cax/${year}/months/${month}`, { params: week !== undefined ? { week } : undefined }).then((r) => r.data),
+  /** Nhập tay trên bảng: ghi đè từng ô của 1 tháng hoặc 1 tuần (n = 0 → xoá ô); notes có thì sửa ghi chú */
+  setCells: (year: number, month: number, cells: { w: string; t: string; n: number }[], notes?: string, week?: number) =>
+    http
+      .patch<Wrapped<ICaxReport>>(`/api/cax/${year}/months/${month}/cells`, {
+        cells,
+        notes,
+        ...(week ? { week } : {}),
+      })
+      .then((r) => r.data),
 };
 
 // ================= NOTIFICATIONS =================

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Alert, App, Button, Checkbox, Flex, List, Modal, Radio, Space, Tag, Typography, Upload } from "antd";
+import { Alert, App, Button, Checkbox, Flex, List, Modal, Radio, Select, Space, Tag, Typography, Upload } from "antd";
 import { InboxOutlined, PlusOutlined } from "@ant-design/icons";
 import { caxApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
 import { useCatalog } from "@/hooks/useCatalog";
-import { parseCaxFile, type CaxParseResult } from "@/utils/cax";
+import { CAX_WEEK_OPTIONS, parseCaxFile, type CaxParseResult } from "@/utils/cax";
 import type { ICaxReport } from "@/types";
 
 const { Text, Paragraph } = Typography;
@@ -31,6 +31,7 @@ export default function CaxUploadModal({
   const [file, setFile] = useState<File | null>(null);
   const [parsed, setParsed] = useState<CaxParseResult | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
+  const [week, setWeek] = useState<number>(0);
   const [mode, setMode] = useState<"merge" | "replace">("merge");
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
@@ -40,6 +41,7 @@ export default function CaxUploadModal({
     setFile(null);
     setParsed(null);
     setPicked([]);
+    setWeek(0);
     setMode("merge");
   }, [open]);
 
@@ -79,7 +81,13 @@ export default function CaxUploadModal({
     if (!parsed || !file) return;
     const months = parsed.months
       .filter((m) => picked.includes(m.month))
-      .map((m) => ({ month: m.month, cells: m.cells, notes: m.notes, fileName: file.name }));
+      .map((m) => ({
+        month: m.month,
+        ...(week ? { week } : {}),
+        cells: m.cells,
+        notes: m.notes,
+        fileName: file.name,
+      }));
     if (!months.length) {
       message.warning("Chưa chọn tháng nào");
       return;
@@ -209,6 +217,21 @@ export default function CaxUploadModal({
             )}
             {parsed.skipped.length > 0 && (
               <Text type="secondary">Bỏ qua sheet không phải tháng: {parsed.skipped.join(", ")}</Text>
+            )}
+
+            {parsed.months.length > 0 && (
+              <Flex align="center" gap={10} wrap>
+                <Text strong>Lưu vào tuần:</Text>
+                <Select
+                  value={week}
+                  onChange={setWeek}
+                  options={CAX_WEEK_OPTIONS.map((w) => ({
+                    value: w.value,
+                    label: w.value === 0 ? "Theo tháng (không chia tuần)" : w.label,
+                  }))}
+                  style={{ width: 220 }}
+                />
+              </Flex>
             )}
 
             {parsed.months.length > 0 && (

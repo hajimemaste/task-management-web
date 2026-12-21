@@ -1,7 +1,11 @@
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
+  Cell,
+  LabelList,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -162,6 +166,63 @@ export const TrendChart = ({
         />
       </AreaChart>
     </ResponsiveContainer>
+  );
+};
+
+/** Biểu đồ cột đứng (Recharts BarChart) — tự co chiều ngang & cuộn khi nhiều cột */
+export const ColumnBarChart = ({
+  data,
+  unit = "",
+  color = "#6C3BEA",
+  height = 280,
+}: {
+  data: { label: string; shortLabel?: string; value: number; color?: string }[];
+  unit?: string;
+  color?: string;
+  height?: number;
+}) => {
+  const t = useChartTokens();
+  if (!data.length || data.every((d) => !d.value)) {
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có dữ liệu" />;
+  }
+  const chartData = data.map((d) => ({
+    ...d,
+    axisLabel: d.shortLabel ?? (d.label.length > 16 ? `${d.label.slice(0, 15)}…` : d.label),
+  }));
+  const minW = Math.max(520, chartData.length * 56);
+  return (
+    <div style={{ width: "100%", overflowX: "auto", overflowY: "hidden" }}>
+      <div style={{ minWidth: minW, width: "100%", height }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={chartData} margin={{ top: 22, right: 14, bottom: 18, left: -16 }}>
+            <CartesianGrid vertical={false} stroke={t.grid} />
+            <XAxis
+              dataKey="axisLabel"
+              interval={0}
+              angle={chartData.length > 8 ? -20 : 0}
+              textAnchor={chartData.length > 8 ? "end" : "middle"}
+              height={chartData.length > 8 ? 54 : 30}
+              tick={{ fill: t.axis, fontSize: 11.5 }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <YAxis allowDecimals={false} tick={{ fill: t.axis, fontSize: 12 }} axisLine={false} tickLine={false} />
+            <Tooltip cursor={{ fill: "rgba(108, 59, 234, 0.06)" }} content={<TooltipBox unit={unit} />} />
+            <Bar isAnimationActive={!LITE_MOTION} dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={42}>
+              {chartData.map((d, idx) => (
+                <Cell key={`${d.label}-${idx}`} fill={d.color || color} />
+              ))}
+              <LabelList
+                dataKey="value"
+                position="top"
+                formatter={(v: unknown) => (Number(v) > 0 ? Number(v).toLocaleString("vi-VN") : "")}
+                style={{ fill: t.text, fontSize: 11.5, fontWeight: 600 }}
+              />
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
   );
 };
 

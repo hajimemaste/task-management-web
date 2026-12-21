@@ -24,6 +24,7 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
+  BarChartOutlined,
   CloseOutlined,
   CloudUploadOutlined,
   DeleteOutlined,
@@ -32,6 +33,7 @@ import {
   EnvironmentOutlined,
   FileExcelOutlined,
   FileSearchOutlined,
+  FormOutlined,
   NumberOutlined,
   SaveOutlined,
   SettingOutlined,
@@ -41,11 +43,14 @@ import { caxApi, professionalApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
 import { useAuth } from "@/auth/AuthContext";
 import { PageHeader, StatCard } from "@/components/common";
+import { ColumnBarChart } from "@/components/charts";
 import CaxConfigModal from "@/components/CaxConfigModal";
+import CaxEntryModal from "@/components/CaxEntryModal";
 import CaxUploadModal from "@/components/CaxUploadModal";
 import { useCatalog } from "@/hooks/useCatalog";
 import { PERIOD_OPTIONS } from "@/utils/reports";
 import {
+  CAX_WEEK_OPTIONS,
   NO_WARD,
   caxFileName,
   caxGrid,
@@ -54,6 +59,9 @@ import {
   downloadCaxWorkbook,
   gridTotal,
   monthGrid,
+  monthNotes,
+  weekGrid,
+  weekNotes,
   type CaxGrid,
   type CaxType,
   type CmLite,
@@ -90,18 +98,23 @@ export default function Cax() {
   const catalog = useCatalog();
   // ≥ 768: tiêu đề dính dưới header, thanh cuộn ngang dính đáy màn hình (như bảng Chuyên môn / Pháp y)
   const stickyOn = !!Grid.useBreakpoint().md;
-  const [year, setYear] = useState(dayjs().year());
-  const [period, setPeriod] = useState(`m${dayjs().month()}`);
+  const nowYear = dayjs().year();
+  const nowMonth = dayjs().month();
+  const [year, setYear] = useState(nowYear);
+  const [period, setPeriod] = useState("ytd");
+  const [week, setWeek] = useState<number>(0);
+  const [chartBy, setChartBy] = useState<"type" | "month" | "ward">("type");
   const [source, setSource] = useState<Source>("CAX");
   const [hideEmpty, setHideEmpty] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [entryOpen, setEntryOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Nhập tay trên bảng: draft = các ô đã sửa (khác số liệu đang lưu) của tháng đang xem
+  // Nhập tay trên bảng: draft = các ô đã sửa (khác số liệu đang lưu) của tháng/tuần đang xem
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Map<string, number>>(new Map());
   const [saving, setSaving] = useState(false);
-  /** Ghi chú tháng đang nhập tay: null = chưa sửa */
+  /** Ghi chú đang nhập tay: null = chưa sửa */
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const changes = draft.size + (noteDraft !== null ? 1 : 0);
   const dirty = editing && changes > 0;
@@ -114,16 +127,40 @@ export default function Cax() {
   });
 
   const r = report.data;
-  const opt = PERIOD_OPTIONS.find((o) => o.value === period) ?? PERIOD_OPTIONS[PERIOD_OPTIONS.length - 1];
+  const ytdOption = useMemo(
+    () => ({
+      value: "ytd",
+      label: year === nowYear ? `Tổng năm đến nay (T1–T${nowMonth + 1})` : "Tổng cả năm",
+      from: 0,
+      to: year === nowYear ? nowMonth : 11,
+    }),
+    [year, nowYear, nowMonth],
+  );
+  const periodOptions = useMemo(() => [ytdOption, ...PERIOD_OPTIONS], [ytdOption]);
+  const opt = periodOptions.find((o) => o.value === period) ?? ytdOption;
+  const isSingleMonth = opt.from === opt.to;
+  const activeWeek = isSingleMonth && source === "CAX" ? week : 0;
+  const periodLabel = activeWeek ? `Tuần ${activeWeek}, ${opt.label}` : opt.label;
   const labelOf = useMemo(() => new Map(catalog.caseTypes.map((t) => [t.code, t.label])), [catalog.caseTypes]);
 
   /** Loại vụ / xã theo mẫu của năm (thêm cuối những mục có số liệu nhưng không nằm trong mẫu) */
   const types: CaxType[] = useMemo(() => (r?.caseTypes || []).map((code) => ({ code, label: labelOf.get(code) ?? code })), [r, labelOf]);
 
   const cmItems = useMemo(() => flattenCm(cm.data), [cm.data]);
-  /** Chỉ admin, số liệu CAX, đang xem đúng 1 tháng mới nhập tay được */
-  const canEdit = isAdmin && source === "CAX" && opt.from === opt.to && !!r;
+  /** Chỉ admin, số liệu CAX, đang xem đúng 1 tháng mới nhập tay trực tiếp trên bảng tổng */
+  const canEdit = isAdmin && source === "CAX" && isSingleMonth && !!r;
   const editMonth = opt.from + 1;
+
+  const onPeriodChange = (v: string) => {
+    setPeriod(v);
+    if (!v.startsWith("m")) setWeek(0);
+  };
+  const onWeekChange = (w: number) => {
+    if (!isSingleMonth && w > 0) {
+      setPeriod(`m${year === nowYear ? nowMonth : 0}`);
+    }
+    setWeek(w);
+  };
 
   // Rời trang khi còn ô chưa lưu → trình duyệt hỏi lại
   useEffect(() => {
@@ -135,7 +172,7 @@ export default function Cax() {
 
   const grid: CaxGrid = useMemo(() => {
     if (source === "CAX") {
-      const g = caxGrid(r, opt.from, opt.to);
+      const g = caxGrid(r, opt.from, opt.to, activeWeek || undefined);
       if (editing) draft.forEach((n, k) => g.set(k, n));
       return g;
     }
@@ -143,7 +180,7 @@ export default function Cax() {
       cmItems.filter((i) => i.month - 1 >= opt.from && i.month - 1 <= opt.to),
       r?.wards || catalog.wards,
     );
-  }, [source, r, opt, cmItems, catalog.wards, editing, draft]);
+  }, [source, r, opt, activeWeek, cmItems, catalog.wards, editing, draft]);
 
   const { rowTypes, colWards } = useMemo(() => {
     const t = [...types];
@@ -208,13 +245,56 @@ export default function Cax() {
     { title: "TC", dataIndex: "total", fixed: "right", width: 64, align: "center", render: (n: number) => <b>{n || ""}</b> },
   ];
 
-  const months = useMemo(() => new Map((r?.months || []).map((m) => [m.month, m])), [r]);
-  const periodNotes = (r?.months || []).filter((m) => m.month - 1 >= opt.from && m.month - 1 <= opt.to && m.notes?.trim());
+  const monthEntries = useMemo(() => {
+    const map = new Map<number, ICaxMonth[]>();
+    for (const m of r?.months || []) {
+      const arr = map.get(m.month) || [];
+      arr.push(m);
+      map.set(m.month, arr);
+    }
+    map.forEach((arr) => arr.sort((a, b) => (a.week || 0) - (b.week || 0)));
+    return map;
+  }, [r]);
+
+  const periodNotes = (r?.months || [])
+    .filter((m) => m.month - 1 >= opt.from && m.month - 1 <= opt.to && (!activeWeek || (m.week || 0) === activeWeek) && m.notes?.trim())
+    .sort((a, b) => a.month - b.month || (a.week || 0) - (b.week || 0));
+
+  const barData = useMemo(() => {
+    if (chartBy === "month") {
+      return Array.from({ length: 12 }, (_, idx) => {
+        const m = idx + 1;
+        const value =
+          source === "CAX"
+            ? gridTotal(caxGrid(r, idx, idx, activeWeek || undefined))
+            : cmItems.filter((i) => i.month === m).length;
+        return { label: `Tháng ${m}`, shortLabel: `T${m}`, value };
+      });
+    }
+    if (chartBy === "ward") {
+      return colWards
+        .map((w) => ({
+          label: ktSet.has(w) ? `${w} (có CB KTHS)` : w,
+          shortLabel: w,
+          value: wardTotals.get(w) || 0,
+          color: ktSet.has(w) ? "#DC2626" : "#10B981",
+        }))
+        .filter((d) => d.value > 0)
+        .sort((a, b) => b.value - a.value);
+    }
+    return rows
+      .map((row) => ({ label: row.label, value: row.total, color: "#6C3BEA" }))
+      .filter((d) => d.value > 0)
+      .sort((a, b) => b.value - a.value);
+  }, [chartBy, source, r, activeWeek, cmItems, colWards, ktSet, wardTotals, rows]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["cax", year] });
 
-  /** Số liệu đang lưu của tháng nhập tay (để biết ô nào thực sự thay đổi) */
-  const saved = useMemo(() => (editing ? monthGrid(r, editMonth) : new Map<string, number>()), [editing, r, editMonth]);
+  /** Số liệu đang lưu của tháng/tuần nhập tay (để biết ô nào thực sự thay đổi) */
+  const saved = useMemo(
+    () => (editing ? (activeWeek ? weekGrid(r, editMonth, activeWeek) : monthGrid(r, editMonth)) : new Map<string, number>()),
+    [editing, r, editMonth, activeWeek],
+  );
   const setCell = (t: string, w: string, raw: string) => {
     const digits = raw.replace(/\D/g, "").slice(0, 5);
     const n = digits ? Number(digits) : 0;
@@ -237,7 +317,7 @@ export default function Cax() {
     );
     next?.focus();
   };
-  const savedNotes = months.get(editMonth)?.notes || "";
+  const savedNotes = activeWeek ? weekNotes(r, editMonth, activeWeek) : weekNotes(r, editMonth, 0);
   const startEdit = () => {
     setNoteDraft(null);
     setDraft(new Map());
@@ -256,10 +336,10 @@ export default function Cax() {
         const [t, w] = k.split("|");
         return { t, w, n };
       });
-      const data = await caxApi.setCells(year, editMonth, cells, noteDraft ?? undefined);
+      const data = await caxApi.setCells(year, editMonth, cells, noteDraft ?? undefined, activeWeek || undefined);
       qc.setQueryData(["cax", year], data);
       const what = [cells.length ? `${cells.length} ô số liệu` : "", noteDraft !== null ? "ghi chú" : ""].filter(Boolean).join(" và ");
-      message.success(`Đã lưu ${what} tháng ${editMonth}`);
+      message.success(`Đã lưu ${what} ${activeWeek ? `tuần ${activeWeek} ` : ""}tháng ${editMonth}`);
       cancelEdit();
     } catch (e) {
       message.error(getErrorMessage(e, "Không lưu được số liệu"));
@@ -291,7 +371,7 @@ export default function Cax() {
                     )
                   : monthGrid(r, m)
             : undefined,
-          notes: filled && !fromCm ? (m) => months.get(m)?.notes : undefined,
+          notes: filled && !fromCm ? (m) => monthNotes(r, m) : undefined,
         },
         caxFileName(r.title, filled ? (fromCm ? " - CHUYEN MON" : " - SO LIEU") : " - MAU"),
       );
@@ -332,8 +412,11 @@ export default function Cax() {
                 <Button icon={<SettingOutlined />} onClick={() => setConfigOpen(true)} disabled={!r || editing}>
                   Cấu hình mẫu
                 </Button>
-                <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setUploadOpen(true)} disabled={!r || editing}>
+                <Button icon={<CloudUploadOutlined />} onClick={() => setUploadOpen(true)} disabled={!r || editing}>
                   Tải lên số liệu
+                </Button>
+                <Button type="primary" icon={<FormOutlined />} onClick={() => setEntryOpen(true)} disabled={!r || editing}>
+                  Nhập số liệu tuần
                 </Button>
               </>
             )}
@@ -351,10 +434,31 @@ export default function Cax() {
             disabled={editing}
             style={{ width: 110 }}
           />
-          <Select value={period} onChange={setPeriod} disabled={editing} options={PERIOD_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} style={{ width: 170 }} />
+          <Select
+            value={period}
+            onChange={onPeriodChange}
+            disabled={editing}
+            options={periodOptions.map((o) => ({ value: o.value, label: o.label }))}
+            style={{ width: 220 }}
+          />
+          {source === "CAX" && (
+            <Select
+              value={isSingleMonth ? week : 0}
+              onChange={onWeekChange}
+              disabled={editing}
+              options={CAX_WEEK_OPTIONS.map((w) => ({
+                value: w.value,
+                label: w.value === 0 ? (isSingleMonth ? "Cả tháng (4 tuần)" : "Tất cả tuần") : w.label,
+              }))}
+              style={{ width: 165 }}
+            />
+          )}
           <Segmented<Source>
             value={source}
-            onChange={setSource}
+            onChange={(v) => {
+              setSource(v);
+              if (v === "CM") setWeek(0);
+            }}
             disabled={editing}
             options={[
               { value: "CAX", label: "Số liệu CAX báo cáo", icon: <EnvironmentOutlined /> },
@@ -369,7 +473,7 @@ export default function Cax() {
               {editing ? (
                 <>
                   <Text type="secondary">
-                    Nhập tay tháng {editMonth}/{year} · {changes
+                    Nhập tay {activeWeek ? `tuần ${activeWeek} ` : ""}tháng {editMonth}/{year} · {changes
                       ? [draft.size ? `${draft.size} ô thay đổi` : "", noteDraft !== null ? "đã sửa ghi chú" : ""].filter(Boolean).join(" · ")
                       : "chưa có thay đổi"}
                   </Text>
@@ -381,7 +485,7 @@ export default function Cax() {
                   </Button>
                 </>
               ) : (
-                <Tooltip title={canEdit ? "Gõ số trực tiếp vào bảng" : "Chọn một tháng cụ thể để nhập tay"}>
+                <Tooltip title={canEdit ? "Gõ số trực tiếp vào bảng" : "Chọn một tháng cụ thể để sửa trực tiếp, hoặc bấm 'Nhập số liệu tuần'"}>
                   <Button icon={<EditOutlined />} onClick={startEdit} disabled={!canEdit}>
                     Nhập tay
                   </Button>
@@ -392,23 +496,27 @@ export default function Cax() {
         </Flex>
         <Flex wrap gap={6} style={{ marginTop: 12 }} align="center">
           <Text type="secondary" style={{ marginRight: 4 }}>
-            Đã tải lên:
+            Đã có số liệu:
           </Text>
           {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
-            const mm = months.get(m);
-            const sum = mm ? mm.cells.reduce((a, c) => a + c.n, 0) : 0;
-            const tip = mm ? (
+            const entries = monthEntries.get(m) || [];
+            const has = entries.length > 0;
+            const sum = entries.reduce((acc, e) => acc + e.cells.reduce((a, c) => a + c.n, 0), 0);
+            const tip = has ? (
               <div>
                 <div>
-                  Tháng {m}: {sum} vụ · {mm.cells.filter((c) => c.n > 0).length} ô có số
+                  <b>Tháng {m}</b>: {sum} vụ
                 </div>
-                {mm.fileName && <div>Tệp: {mm.fileName}</div>}
-                {mm.uploadedAt && (
-                  <div>
-                    {dayjs(mm.uploadedAt).format("HH:mm DD/MM/YYYY")}
-                    {uploadedName(mm) && ` · ${uploadedName(mm)}`}
-                  </div>
-                )}
+                {entries.map((e, idx) => {
+                  const s = e.cells.reduce((a, c) => a + c.n, 0);
+                  return (
+                    <div key={`${e.week || 0}-${idx}`}>
+                      {e.week ? `• Tuần ${e.week}` : "• Theo tháng"}: {s} vụ ({e.cells.filter((c) => c.n > 0).length} ô)
+                      {e.uploadedAt && ` · ${dayjs(e.uploadedAt).format("HH:mm DD/MM")}`}
+                      {uploadedName(e) && ` · ${uploadedName(e)}`}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               `Tháng ${m}: chưa có số liệu`
@@ -416,16 +524,16 @@ export default function Cax() {
             return (
               <Tooltip key={m} title={tip}>
                 <Tag
-                  color={mm ? "green" : "default"}
+                  color={has ? "green" : "default"}
                   className={m - 1 >= opt.from && m - 1 <= opt.to ? "cax-month-on" : undefined}
                   aria-current={m - 1 >= opt.from && m - 1 <= opt.to ? "true" : undefined}
                   style={{ cursor: "pointer", marginInlineEnd: 0 }}
-                  onClick={() => !editing && setPeriod(`m${m - 1}`)}
+                  onClick={() => !editing && onPeriodChange(`m${m - 1}`)}
                 >
                   T{m}
-                  {mm ? ` · ${sum}` : ""}
-                  {isAdmin && mm && (
-                    <Popconfirm title={`Xoá số liệu tháng ${m}/${year}?`} onConfirm={() => clearMonth(m)} okButtonProps={{ danger: true }}>
+                  {has ? ` · ${sum}` : ""}
+                  {isAdmin && has && (
+                    <Popconfirm title={`Xoá toàn bộ số liệu tháng ${m}/${year}?`} onConfirm={() => clearMonth(m)} okButtonProps={{ danger: true }}>
                       <DeleteOutlined style={{ marginLeft: 6 }} onClick={(e) => e.stopPropagation()} />
                     </Popconfirm>
                   )}
@@ -444,7 +552,7 @@ export default function Cax() {
         <>
           <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
             <Col xs={12} md={8}>
-              <StatCard label={`Tổng số vụ · ${opt.label}`} value={total} icon={<NumberOutlined />} color="#3B82F6" />
+              <StatCard label={`Tổng số vụ · ${periodLabel}`} value={total} icon={<NumberOutlined />} color="#3B82F6" />
             </Col>
             <Col xs={12} md={8}>
               <StatCard
@@ -468,6 +576,32 @@ export default function Cax() {
             </Col>
           </Row>
 
+          {!editing && (
+            <Card
+              style={{ marginBottom: 16 }}
+              title={
+                <Flex align="center" gap={8}>
+                  <BarChartOutlined style={{ color: "#6C3BEA" }} />
+                  <span>Biểu đồ số liệu · {chartBy === "month" ? `Năm ${year}` : periodLabel}</span>
+                </Flex>
+              }
+              extra={
+                <Segmented
+                  size="small"
+                  value={chartBy}
+                  onChange={(v) => setChartBy(v as "type" | "month" | "ward")}
+                  options={[
+                    { value: "type", label: "Theo loại vụ" },
+                    { value: "month", label: "Theo tháng" },
+                    { value: "ward", label: "Theo phường/xã" },
+                  ]}
+                />
+              }
+            >
+              <ColumnBarChart data={barData} unit="vụ" height={270} />
+            </Card>
+          )}
+
           {source === "CM" && (
             <Alert
               type="info"
@@ -485,7 +619,7 @@ export default function Cax() {
               message={`Năm ${year} chưa có số liệu`}
               description={
                 isAdmin
-                  ? 'Bấm "Tải file mẫu" để gửi các xã nhập, sau đó "Tải lên số liệu". Có thể tải lên file các xã đang nhập trên Google Sheet (Tệp → Tải xuống → .xlsx).'
+                  ? 'Bấm "Nhập số liệu tuần" để chọn tuần/tháng nhập trực tiếp, hoặc "Tải file mẫu" / "Tải lên số liệu" (.xlsx).'
                   : "Quản trị viên chưa tải lên số liệu năm này."
               }
             />
@@ -522,12 +656,12 @@ export default function Cax() {
                 )}
               />
             ) : (
-              <Empty style={{ padding: 32 }} description={`Không có số liệu ${opt.label.toLowerCase()}`} />
+              <Empty style={{ padding: 32 }} description={`Không có số liệu ${periodLabel.toLowerCase()}`} />
             )}
           </Card>
 
           {editing && (
-            <Card title={`Ghi chú tháng ${editMonth}/${year}`} size="small" style={{ marginTop: 16 }}>
+            <Card title={`Ghi chú ${activeWeek ? `Tuần ${activeWeek}, ` : ""}Tháng ${editMonth}/${year}`} size="small" style={{ marginTop: 16 }}>
               <Input.TextArea
                 value={noteDraft ?? savedNotes}
                 onChange={(e) => setNoteDraft(e.target.value === savedNotes ? null : e.target.value)}
@@ -543,9 +677,12 @@ export default function Cax() {
           )}
           {!editing && source === "CAX" && periodNotes.length > 0 && (
             <Card title="Ghi chú" size="small" style={{ marginTop: 16 }}>
-              {periodNotes.map((m) => (
-                <div key={m.month} style={{ marginBottom: 8 }}>
-                  <Text strong>Tháng {m.month}: </Text>
+              {periodNotes.map((m, idx) => (
+                <div key={`${m.month}-${m.week || 0}-${idx}`} style={{ marginBottom: 8 }}>
+                  <Text strong>
+                    Tháng {m.month}
+                    {m.week ? ` · Tuần ${m.week}` : ""}:{" "}
+                  </Text>
                   <span style={{ whiteSpace: "pre-line" }}>{m.notes}</span>
                 </div>
               ))}
@@ -561,9 +698,20 @@ export default function Cax() {
             open={uploadOpen}
             report={r}
             onClose={() => setUploadOpen(false)}
-            onSaved={(months) => {
+            onSaved={(ms) => {
               refresh();
-              if (months.length) setPeriod(months.length === 1 ? `m${months[0] - 1}` : "y");
+              if (ms.length) onPeriodChange(ms.length === 1 ? `m${ms[0] - 1}` : "ytd");
+            }}
+          />
+          <CaxEntryModal
+            open={entryOpen}
+            initialYear={year}
+            initialMonth={isSingleMonth ? opt.from + 1 : nowMonth + 1}
+            initialWeek={week || 1}
+            onClose={() => setEntryOpen(false)}
+            onSaved={(savedYear) => {
+              if (savedYear !== year) setYear(savedYear);
+              refresh();
             }}
           />
         </>

@@ -50,18 +50,47 @@ const isTotal = (s: string) => TOTAL_LABELS.has(normWard(s));
 
 // ======================= Cộng số liệu =======================
 
-/** Cộng các tháng [from..to] (0–11) của số liệu CAX */
-export const caxGrid = (report: ICaxReport | undefined, from: number, to: number) => {
+/** Cộng các tháng [from..to] (0–11) của số liệu CAX; truyền week (1–4) để lọc riêng tuần đó */
+export const caxGrid = (report: ICaxReport | undefined, from: number, to: number, week?: number) => {
   const g: CaxGrid = new Map();
   for (const m of report?.months || []) {
     if (m.month - 1 < from || m.month - 1 > to) continue;
+    if (week && week >= 1 && week <= 4 && (m.week || 0) !== week) continue;
     for (const c of m.cells) g.set(cellKey(c.t, c.w), (g.get(cellKey(c.t, c.w)) || 0) + c.n);
   }
   return g;
 };
 
-/** Số liệu 1 tháng (1–12) */
+/** Số liệu 1 tháng (1–12), cộng tất cả các tuần của tháng đó */
 export const monthGrid = (report: ICaxReport | undefined, month: number) => caxGrid(report, month - 1, month - 1);
+
+/** Số liệu riêng 1 tuần (1–4) trong tháng (0 = bản ghi cũ không chia tuần) */
+export const weekGrid = (report: ICaxReport | undefined, month: number, week: number) => {
+  const g: CaxGrid = new Map();
+  const entry = (report?.months || []).find((m) => m.month === month && (m.week || 0) === week);
+  if (!entry) return g;
+  for (const c of entry.cells) g.set(cellKey(c.t, c.w), (g.get(cellKey(c.t, c.w)) || 0) + c.n);
+  return g;
+};
+
+/** Ghép ghi chú của các tuần trong 1 tháng */
+export const monthNotes = (report: ICaxReport | undefined, month: number) =>
+  (report?.months || [])
+    .filter((m) => m.month === month && m.notes?.trim())
+    .sort((a, b) => (a.week || 0) - (b.week || 0))
+    .map((m) => (m.week ? `Tuần ${m.week}: ${m.notes.trim()}` : m.notes.trim()))
+    .join("\n");
+
+export const weekNotes = (report: ICaxReport | undefined, month: number, week: number) =>
+  (report?.months || []).find((m) => m.month === month && (m.week || 0) === week)?.notes || "";
+
+export const CAX_WEEK_OPTIONS = [
+  { value: 0, label: "Cả tháng (4 tuần)" },
+  { value: 1, label: "Tuần 1" },
+  { value: 2, label: "Tuần 2" },
+  { value: 3, label: "Tuần 3" },
+  { value: 4, label: "Tuần 4" },
+];
 
 /** Dòng CM (từ API danh sách tháng) tối thiểu cần để đếm */
 export interface CmLite {

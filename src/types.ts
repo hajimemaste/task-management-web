@@ -350,6 +350,8 @@ export interface ICaxCell {
 
 export interface ICaxMonth {
   month: number; // 1–12
+  /** 0 / không có = dữ liệu cũ theo tháng; 1–4 = Tuần 1–4 trong tháng */
+  week?: number;
   cells: ICaxCell[];
   notes: string;
   fileName?: string;
