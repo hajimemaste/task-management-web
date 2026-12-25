@@ -5,11 +5,13 @@ import type {
   ICatalog,
   ICaxCell,
   ICaxReport,
+  ICompletedWorkItem,
   IAutopsyItem,
   IDashboard,
   IDashboardBundle,
   IDropboxEntry,
   IDropboxFileWithUrl,
+  ILateItemsResponse,
   IMonthlyCase,
   INotification,
   IProfessionalItem,
@@ -110,6 +112,12 @@ export const statsApi = {
     http
       .get<Wrapped<IDashboardBundle>>("/api/user/dashboard/bundle", { params: { month, year, scope } })
       .then((r) => r.data),
+  /** Chi tiết nhiệm vụ + hồ sơ KNHT chậm / không hoàn thành */
+  lateItems: (params: { userId?: string; mode?: string; month?: number; year?: number; from?: string; to?: string }) =>
+    http.get<Wrapped<ILateItemsResponse>>("/api/user/late-items", { params }).then((r) => r.data),
+  /** Danh sách công việc đã hoàn thành (TM / CM / GD) để hiển thị dưới biểu đồ thống kê */
+  completedItems: (params: { userId?: string; mode?: string; month?: number; year?: number; from?: string; to?: string }) =>
+    http.get<Wrapped<{ items: ICompletedWorkItem[] }>>("/api/user/completed-items", { params }).then((r) => r.data),
 };
 
 // ================= TASKS =================

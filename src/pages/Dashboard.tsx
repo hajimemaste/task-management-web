@@ -218,8 +218,14 @@ export default function Dashboard() {
           { label: "Trợ lý giám định", value: d?.stats.gdTask, icon: <ExperimentOutlined />, color: "#0EA5A4", to: "/expertise",
             hint: `${d?.stats.gdCompleted || 0} đã hoàn thành` },
           { label: "Chờ phê duyệt", value: d?.pendingApprovalTasks.length, icon: <HourglassOutlined />, color: "#F59E0B", to: "/tasks?status=PENDING_APPROVAL" },
-          { label: "Quá hạn", value: d?.stats.overdueTask, icon: <ExclamationCircleOutlined />, color: "#EF4444", to: "/tasks?status=OVERDUE",
-            hint: d?.todayTasks ? `${d.todayTasks} việc đến hạn hôm nay` : undefined },
+          {
+            label: "Quá hạn",
+            value: d?.stats.overdueTask,
+            icon: <ExclamationCircleOutlined />,
+            color: "#EF4444",
+            to: isAdmin || !user?._id ? "/late-items?mode=all&tab=unfinished" : `/late-items?userId=${user._id}&mode=all&tab=unfinished`,
+            hint: d?.todayTasks ? `${d.todayTasks} việc đến hạn hôm nay` : undefined,
+          },
         ].map((s) => (
           <Col xs={12} md={8} xxl={4} key={s.label}>
             {loadingTop ? (
@@ -429,6 +435,7 @@ export default function Dashboard() {
                   limit={8}
                   unit={rankBy === "hoso" ? "hồ sơ" : rankBy === "nhiemvu" ? "văn bản" : "lượt"}
                   color={rankBy === "hoso" ? "#10B981" : rankBy === "nhiemvu" ? "#6C3BEA" : "#EF4444"}
+                  onSelect={rankBy === "trehan" ? (id) => navigate(`/late-items?userId=${id}&mode=month&month=${m}&year=${y}`) : undefined}
                   data={ranking.map((r) => ({
                     id: r.userId,
                     label: r.name,
@@ -455,13 +462,30 @@ export default function Dashboard() {
                     },
                     { label: "Tham mưu, tổng hợp", value: myStat?.tongQuan.thamMuuVanBan ?? 0, color: "#6C3BEA" },
                     { label: "Trợ lý giám định", value: myStat?.tongQuan.giamDinh ?? 0, color: "#F59E0B" },
-                    { label: "Chậm / trễ hạn", value: myStat?.tongQuan.treHan ?? 0, color: "#EF4444" },
+                    {
+                      label: "Chậm / trễ hạn",
+                      value: myStat?.tongQuan.treHan ?? 0,
+                      color: "#EF4444",
+                      to: user?._id ? `/late-items?userId=${user._id}&mode=month&month=${m}&year=${y}` : undefined,
+                    },
                   ].map((t) => (
                     <Col xs={12} md={8} key={t.label}>
-                      <div style={{ borderRadius: 12, padding: "12px 14px", background: "var(--bg)" }}>
+                      <div
+                        role={t.to ? "button" : undefined}
+                        tabIndex={t.to ? 0 : undefined}
+                        onClick={() => t.to && navigate(t.to)}
+                        onKeyDown={(e) => t.to && e.key === "Enter" && navigate(t.to)}
+                        style={{
+                          borderRadius: 12,
+                          padding: "12px 14px",
+                          background: "var(--bg)",
+                          cursor: t.to ? "pointer" : undefined,
+                        }}
+                      >
                         <div style={{ fontSize: 22, fontWeight: 600, color: t.color }}>{t.value}</div>
                         <Text type="secondary" style={{ fontSize: 12 }}>
                           {t.label}
+                          {t.to ? " ›" : ""}
                         </Text>
                       </div>
                     </Col>

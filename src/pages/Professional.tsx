@@ -607,6 +607,7 @@ function ProfessionalForm({
 }) {
   const [form] = Form.useForm();
   const { message } = App.useApp();
+  const { isAdmin } = useAuth();
   const { options } = useActiveUsers();
   const { disabledClosedDate } = useArchive();
   const { wards } = useCatalog();
@@ -615,8 +616,11 @@ function ProfessionalForm({
     return names.map((w) => ({ value: w }));
   }, [wardSuggestions, wards]);
   const [saving, setSaving] = useState(false);
+  const [deadlineTouched, setDeadlineTouched] = useState(false);
   const isEdit = !!item && item !== "new";
   const hasImages = Form.useWatch("hasImages", form);
+  const watchedWorkDate = Form.useWatch("workDate", form) as Dayjs | undefined;
+  const watchedDeadline = Form.useWatch("submissionDeadline", form) as Dayjs | undefined;
   // Hồ sơ cũ đang mang loại vụ đã tách → vẫn hiện nhãn trong ô chọn (đánh dấu "cũ") để người dùng đổi sang loại khác
   const legacyType = isEdit && LEGACY_CASE_TYPES.includes((item as IProfessionalItem).caseType) ? (item as IProfessionalItem).caseType : null;
   const caseTypeOptions = legacyType
@@ -626,12 +630,20 @@ function ProfessionalForm({
   useEffect(() => {
     if (!item) return;
     form.resetFields();
+    setDeadlineTouched(false);
     if (item === "new") {
-      form.setFieldsValue({ workDate: defaultDate, progress: "PENDING", hasImages: false, imageCount: 0 });
+      form.setFieldsValue({
+        workDate: defaultDate,
+        submissionDeadline: defaultDate.add(5, "day"),
+        progress: "PENDING",
+        hasImages: false,
+        imageCount: 0,
+      });
     } else {
       form.setFieldsValue({
         ...item,
         workDate: dayjs(item.workDate),
+        submissionDeadline: item.submissionDeadline ? dayjs(item.submissionDeadline) : undefined,
         // Hồ sơ cũ mang loại vụ "Thực nghiệm điều tra" / "Dựng hiện trường" → tích sẵn thủ tục tương ứng
         procedures: item.procedures?.length
           ? item.procedures
@@ -648,6 +660,17 @@ function ProfessionalForm({
     }
   }, [item, form, defaultDate]);
 
+  useEffect(() => {
+    if (!item || isEdit || deadlineTouched || !watchedWorkDate) return;
+    form.setFieldValue("submissionDeadline", watchedWorkDate.add(5, "day"));
+  }, [item, isEdit, deadlineTouched, watchedWorkDate, form]);
+
+  const shiftDeadline = (days: number) => {
+    const base = watchedDeadline || (watchedWorkDate ? watchedWorkDate.add(5, "day") : dayjs());
+    setDeadlineTouched(true);
+    form.setFieldValue("submissionDeadline", base.add(days, "day"));
+  };
+
   const submit = async () => {
     const v = await form.validateFields();
     setSaving(true);
@@ -655,6 +678,7 @@ function ProfessionalForm({
       const payload = {
         ...v,
         workDate: toNoonISO(v.workDate),
+        ...(isAdmin && v.submissionDeadline ? { submissionDeadline: toNoonISO(v.submissionDeadline) } : {}),
         content: v.content.trim(),
         traces: v.traces || "",
         unit: v.unit || "",
@@ -781,6 +805,46 @@ function ProfessionalForm({
             </Form.Item>
           </Col>
         </Row>
+        {isAdmin ? (
+          <Form.Item
+            label="Hạn nộp hồ sơ"
+            extra="Mặc định 5 ngày từ ngày làm; admin có thể thêm hoặc bớt ngày tuỳ ý."
+          >
+            <Flex gap={8} align="center" wrap>
+              <Form.Item name="submissionDeadline" noStyle>
+                <DatePicker
+                  popupAlign={POPUP_FIT}
+                  format="DD/MM/YYYY"
+                  style={{ flex: 1, minWidth: 160 }}
+                  onChange={() => setDeadlineTouched(true)}
+                />
+              </Form.Item>
+              <Button size="small" onClick={() => shiftDeadline(-1)}>-1 ngày</Button>
+              <Button size="small" onClick={() => shiftDeadline(1)}>+1 ngày</Button>
+              {watchedWorkDate && (
+                <Button
+                  size="small"
+                  onClick={() => {
+                    setDeadlineTouched(true);
+                    form.setFieldValue("submissionDeadline", watchedWorkDate.add(5, "day"));
+                  }}
+                >
+                  +5 ngày (mặc định)
+                </Button>
+              )}
+            </Flex>
+          </Form.Item>
+        ) : (
+          !isEdit &&
+          watchedWorkDate && (
+            <div style={{ marginBottom: 16, padding: "8px 12px", borderRadius: 8, background: "var(--bg)" }}>
+              <Text type="secondary" style={{ fontSize: 12.5 }}>
+                Hạn nộp hồ sơ tự động (+5 ngày):{" "}
+                <b style={{ color: "var(--text)" }}>{watchedWorkDate.add(5, "day").format("DD/MM/YYYY")}</b>
+              </Text>
+            </div>
+          )
+        )}
         <Form.Item name="note" label="Ghi chú">
           <Input.TextArea rows={2} />
         </Form.Item>
@@ -807,7 +871,13 @@ function DeadlineModal({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setValue(item?.submissionDeadline ? dayjs(item.submissionDeadline) : null);
+    setValue(
+      item?.submissionDeadline
+        ? dayjs(item.submissionDeadline)
+        : item
+          ? dayjs(item.workDate).add(5, "day")
+          : null,
+    );
   }, [item]);
 
   // Dòng hồ sơ thuộc hồ sơ tháng theo ngày làm
@@ -835,7 +905,7 @@ function DeadlineModal({
   return (
     <Modal
       open={!!item}
-      title="Đặt hạn nộp hồ sơ"
+      title="Điều chỉnh hạn nộp hồ sơ"
       onCancel={onClose}
       onOk={save}
       okText="Lưu"
@@ -846,6 +916,15 @@ function DeadlineModal({
       <Space direction="vertical" style={{ width: "100%" }}>
         <Text type="secondary">{item?.content}</Text>
         <DatePicker popupAlign={POPUP_FIT} value={value} onChange={setValue} format="DD/MM/YYYY" style={{ width: "100%" }} />
+        <Flex gap={8} wrap>
+          <Button size="small" onClick={() => value && setValue(value.subtract(1, "day"))}>-1 ngày</Button>
+          <Button size="small" onClick={() => value && setValue(value.add(1, "day"))}>+1 ngày</Button>
+          {item && (
+            <Button size="small" onClick={() => setValue(dayjs(item.workDate).add(5, "day"))}>
+              Mặc định (+5 ngày)
+            </Button>
+          )}
+        </Flex>
         <Text type="secondary" style={{ fontSize: 12 }}>
           Cán bộ tham gia hồ sơ sẽ nhận thông báo về hạn nộp mới.
         </Text>

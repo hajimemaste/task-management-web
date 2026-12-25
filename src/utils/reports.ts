@@ -202,8 +202,11 @@ const taskByOfficer = (module: TaskModule, tasks: ITask[], nameMap: Map<string, 
   const today = dayjs().startOf("day");
   tasks.forEach((t) => {
     const done = t.status === "COMPLETED";
+    const cancelled = t.status === "CANCELLED";
     const finishedAt = t.approvedAt || t.completedAt;
-    const late = done ? !!finishedAt && dayjs(finishedAt).startOf("day").isAfter(dayjs(t.deadline).startOf("day")) : dayjs(t.deadline).isBefore(today);
+    const late = done
+      ? !!finishedAt && dayjs(finishedAt).startOf("day").isAfter(dayjs(t.deadline).startOf("day"))
+      : !cancelled && dayjs(t.deadline).startOf("day").isBefore(today);
     t.assignments.forEach((a) => {
       const r = c.get(refId(a.userId), typeof a.userId === "string" ? undefined : a.userId?.name);
       (r.assigned as number)++;

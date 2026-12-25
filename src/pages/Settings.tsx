@@ -421,7 +421,7 @@ export default function Settings() {
             {section === "achievement" && (
               <>
                 <SectionHead icon={<TrophyOutlined />} title="Thành tích" desc="Tổng hợp công việc bạn đã tham gia trên toàn hệ thống" />
-                <AchievementCards data={mine.data} loading={mine.isLoading} />
+                <AchievementCards data={mine.data} loading={mine.isLoading} userId={user?._id} />
               </>
             )}
 

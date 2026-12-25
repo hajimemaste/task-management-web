@@ -35,9 +35,15 @@ const CONFIG: Record<
     stats: (c) => {
       const items = (c.mainContent || []) as { progress?: string; submissionDeadline?: string; completedAt?: string }[];
       const done = items.filter((i) => i.progress && DONE_PROGRESS.includes(i.progress as never)).length;
-      const late = items.filter(
-        (i) => i.submissionDeadline && dayjs(i.completedAt || undefined).startOf("day").isAfter(dayjs(i.submissionDeadline), "day"),
-      ).length;
+      const today = dayjs().startOf("day");
+      const late = items.filter((i) => {
+        if (!i.submissionDeadline) return false;
+        const dl = dayjs(i.submissionDeadline).startOf("day");
+        if (!i.progress || !DONE_PROGRESS.includes(i.progress as never)) {
+          return dl.isBefore(today);
+        }
+        return !!i.completedAt && dayjs(i.completedAt).startOf("day").isAfter(dl);
+      }).length;
       return {
         stats: [
           { label: "Hồ sơ", value: items.length },

@@ -19,6 +19,7 @@ import { FilterChips, MonthSwitcher, PageHeader, StatCard, UserAvatar, stackColu
 import { RankList, TrendChart } from "@/components/charts";
 import ProfileDrawer from "@/components/ProfileDrawer";
 import OfficerStats from "@/components/OfficerStats";
+import CompletedWorkList from "@/components/CompletedWorkList";
 import { useAuth } from "@/auth/AuthContext";
 import ReportExportModal from "@/components/ReportExportModal";
 import { useStatistics, type StatPeriod } from "@/hooks/useStatistics";
@@ -97,6 +98,24 @@ export default function Statistics() {
     setView("officer");
   };
   const trendSub = mode === "month" ? "6 tháng gần nhất" : mode === "year" ? `Các tháng năm ${year}` : "Các tháng trong khoảng đã chọn";
+  const lateUrl = (targetUserId?: string) => {
+    const q = new URLSearchParams();
+    if (targetUserId) q.set("userId", targetUserId);
+    else if (!isAdmin && user?._id) q.set("userId", user._id);
+    if (mode === "month") {
+      q.set("mode", "month");
+      q.set("month", String(month.month() + 1));
+      q.set("year", String(month.year()));
+    } else if (mode === "year") {
+      q.set("mode", "year");
+      q.set("year", String(year));
+    } else {
+      q.set("mode", "range");
+      q.set("from", range[0].format("YYYY-MM-DD"));
+      q.set("to", range[1].format("YYYY-MM-DD"));
+    }
+    return `/late-items?${q.toString()}`;
+  };
 
   return (
     <>
@@ -187,9 +206,10 @@ export default function Statistics() {
         <Col xs={12} lg={6}>
           <StatCard
             label="Chậm / không hoàn thành"
-            value={loading ? "…" : sum(officers, (r) => r.tongQuan.treHan)}
+            value={loading ? "…" : (data.totalTreHan ?? sum(officers, (r) => r.tongQuan.treHan))}
             icon={<ClockCircleOutlined />}
             color="#EF4444"
+            onClick={() => navigate(lateUrl())}
           />
         </Col>
       </Row>
@@ -232,11 +252,13 @@ export default function Statistics() {
             metric={metric}
             onMetricChange={setMetric}
             loading={loading}
+            period={period}
             periodText={periodText}
             trendSub={trendSub}
             selectedId={officerId}
             onSelect={setOfficerId}
             onOpenProfile={openProfile}
+            onOpenLate={(id) => navigate(lateUrl(id))}
             meId={user?._id}
           />
         ) : view === "chart" ? (
@@ -268,7 +290,12 @@ export default function Statistics() {
                     </div>
                   </Flex>
                   <div style={{ maxHeight: 620, overflowY: "auto", marginInline: -12, paddingInline: 0 }}>
-                    <RankList data={ranking} unit={def.unit} color={def.color} onSelect={openOfficer} />
+                    <RankList
+                      data={ranking}
+                      unit={def.unit}
+                      color={def.color}
+                      onSelect={(id) => (metric === "trehan" ? navigate(lateUrl(id)) : openOfficer(id))}
+                    />
                   </div>
                 </Col>
                 <Col xs={24} xl={10}>
@@ -305,6 +332,7 @@ export default function Statistics() {
                 </Col>
               </Row>
             )}
+            <CompletedWorkList period={period} title="Danh sách nhiệm vụ đã hoàn thành — toàn đơn vị" />
           </>
         ) : (
           <Table<IUserStatistic> className="table-stack"
@@ -375,7 +403,23 @@ export default function Statistics() {
                 width: 200,
                 align: "right",
                 sorter: (a, b) => a.tongQuan.treHan - b.tongQuan.treHan,
-                render: (_, r) => (r.tongQuan.treHan ? <Tag color="error" bordered={false} className="meta-tag">{r.tongQuan.treHan}</Tag> : 0),
+                render: (_, r) =>
+                  r.tongQuan.treHan ? (
+                    <Tag
+                      color="error"
+                      bordered={false}
+                      className="meta-tag"
+                      style={{ cursor: "pointer" }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(lateUrl(r.userId));
+                      }}
+                    >
+                      {r.tongQuan.treHan} ›
+                    </Tag>
+                  ) : (
+                    0
+                  ),
               },
             ])}
           />

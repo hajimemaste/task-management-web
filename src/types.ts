@@ -264,6 +264,7 @@ export interface IUserStatistic {
 export interface IStatistics {
   totalHs: number;
   totalTask: number;
+  totalTreHan?: number;
   result: IUserStatistic[];
 }
 
@@ -370,4 +371,62 @@ export interface ICaxReport {
   /** false = năm chưa có dữ liệu, đang dùng cấu hình mặc định */
   exists: boolean;
   updatedAt?: string;
+}
+
+// ================= CHẬM / KHÔNG HOÀN THÀNH =================
+export type LateItemType = "unfinished" | "completed_late";
+
+export interface ILateTaskItem {
+  _id: string;
+  title: string;
+  module: TaskModule;
+  category: TaskCategory;
+  level?: TaskLevel;
+  requestingUnit?: string;
+  deadline: string;
+  completedAt?: string;
+  status: TaskStatus;
+  assignments: { userId: IUserRef; status: AssignmentStatus }[];
+  createdBy?: IUserRef;
+  lateType: LateItemType;
+  lateDays: number;
+}
+
+export interface ILateCaseItem {
+  _id: string;
+  caseId: string;
+  caseCode: string;
+  caseMonth: number;
+  caseYear: number;
+  workDate: string;
+  content: string;
+  caseType: CaseType;
+  ward?: string;
+  progress: CaseProgress;
+  submissionDeadline: string;
+  completedAt?: string;
+  officers: IUserRef[];
+  lateType: LateItemType;
+  lateDays: number;
+}
+
+export interface ILateItemsResponse {
+  user: Pick<IUser, "_id" | "name" | "avatar" | "rank" | "position" | "role"> | null;
+  tasks: ILateTaskItem[];
+  cases: ILateCaseItem[];
+}
+
+export type CompletedWorkKind = "TM" | "CM" | "GD";
+
+export interface ICompletedWorkItem {
+  _id: string;
+  kind: CompletedWorkKind;
+  date: string;
+  content: string;
+  dueDate: string | null;
+  completedAt: string | null;
+  /** (ngày hoàn thành - hạn hoàn thành) tính theo ngày lịch VN: 0 = đúng hạn, <0 = sớm, >0 = trễ */
+  diffDays: number | null;
+  caseMonth?: number;
+  caseYear?: number;
 }

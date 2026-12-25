@@ -22,6 +22,7 @@ const Notifications = lazy(() => import("@/pages/Notifications"));
 const Files = lazy(() => import("@/pages/Files"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const Cax = lazy(() => import("@/pages/Cax"));
+const LateItems = lazy(() => import("@/pages/LateItems"));
 
 const FullSpin = () => (
   <Flex align="center" justify="center" style={{ minHeight: "60vh" }}>
@@ -78,6 +79,7 @@ export default function App() {
           <Route path="/autopsy" element={page(<Autopsy />)} />
           <Route path="/statistics" element={page(<Statistics />)} />
           <Route path="/cax" element={page(<Cax />)} />
+          <Route path="/late-items" element={page(<LateItems />)} />
           <Route path="/colleagues" element={page(<Colleagues />)} />
           <Route path="/notifications" element={page(<Notifications />)} />
           <Route path="/settings" element={page(<Settings />)} />

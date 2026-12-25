@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   App,
@@ -364,6 +364,7 @@ function UserDrawer({
   actions: Act[];
   onAction: (k: Kind) => void;
 }) {
+  const navigate = useNavigate();
   const id = user?._id;
   const enabled = !!id && user?.status === "approved";
   const summary = useQuery({ queryKey: ["users", "summary", id], queryFn: () => userApi.completedStats(id!), enabled });
@@ -444,14 +445,41 @@ function UserDrawer({
               <div className="pd-section-title">Thành tích (toàn thời gian)</div>
               <div className="pd-stats">
                 {[
-                  ["Tham gia vụ việc", summary.data?.thamGiaVuViec, "#6C3BEA"],
-                  ["Hồ sơ KNHT đã hoàn thành", summary.data?.hoanThanhHoSo, "#10B981"],
-                  ["Tham mưu", summary.data?.thamMuuVanBan, "#0EA5E9"],
-                  ["Trễ hạn", summary.data?.treHan, "#EF4444"],
-                ].map(([label, v, color]) => (
-                  <div className="pd-stat" key={label as string} style={{ ["--c" as string]: color as string }}>
-                    <div className="pd-stat-value">{summary.isLoading ? "…" : ((v as number) ?? 0)}</div>
-                    <div className="pd-stat-label">{label}</div>
+                  { label: "Tham gia vụ việc", value: summary.data?.thamGiaVuViec, color: "#6C3BEA", late: false },
+                  { label: "Hồ sơ KNHT đã hoàn thành", value: summary.data?.hoanThanhHoSo, color: "#10B981", late: false },
+                  { label: "Tham mưu", value: summary.data?.thamMuuVanBan, color: "#0EA5E9", late: false },
+                  { label: "Trễ hạn", value: summary.data?.treHan, color: "#EF4444", late: true },
+                ].map(({ label, value, color, late }) => (
+                  <div
+                    className="pd-stat"
+                    key={label}
+                    role={late ? "button" : undefined}
+                    tabIndex={late ? 0 : undefined}
+                    onClick={
+                      late && user
+                        ? () => {
+                            onClose();
+                            navigate(`/late-items?userId=${encodeURIComponent(user._id)}&mode=all`);
+                          }
+                        : undefined
+                    }
+                    onKeyDown={
+                      late && user
+                        ? (e) => {
+                            if (e.key === "Enter") {
+                              onClose();
+                              navigate(`/late-items?userId=${encodeURIComponent(user._id)}&mode=all`);
+                            }
+                          }
+                        : undefined
+                    }
+                    style={{ ["--c" as string]: color, cursor: late ? "pointer" : undefined }}
+                  >
+                    <div className="pd-stat-value">{summary.isLoading ? "…" : (value ?? 0)}</div>
+                    <div className="pd-stat-label">
+                      {label}
+                      {late ? " ›" : ""}
+                    </div>
                   </div>
                 ))}
               </div>

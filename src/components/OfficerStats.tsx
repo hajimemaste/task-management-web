@@ -3,7 +3,8 @@ import { Button, Empty, Flex, Progress, Select, Skeleton, Typography } from "ant
 import { IdcardOutlined } from "@ant-design/icons";
 import { FilterChips, UserAvatar } from "@/components/common";
 import { TrendChart } from "@/components/charts";
-import type { MonthlyPoint } from "@/hooks/useStatistics";
+import CompletedWorkList from "@/components/CompletedWorkList";
+import type { MonthlyPoint, StatPeriod } from "@/hooks/useStatistics";
 import type { IUserStatistic } from "@/types";
 
 const { Text } = Typography;
@@ -26,11 +27,13 @@ export default function OfficerStats<M extends string>({
   metric,
   onMetricChange,
   loading,
+  period,
   periodText,
   trendSub,
   selectedId,
   onSelect,
   onOpenProfile,
+  onOpenLate,
   meId,
 }: {
   officers: IUserStatistic[];
@@ -39,11 +42,13 @@ export default function OfficerStats<M extends string>({
   metric: M;
   onMetricChange: (m: M) => void;
   loading: boolean;
+  period: StatPeriod;
   periodText: string;
   trendSub: string;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onOpenProfile: (id: string) => void;
+  onOpenLate?: (id: string) => void;
   meId?: string;
 }) {
   const keys = Object.keys(metrics) as M[];
@@ -137,20 +142,24 @@ export default function OfficerStats<M extends string>({
               const m = metrics[k];
               const v = m.get(current);
               const a = avg(m.get);
+              const isLate = k === "trehan" && !!onOpenLate;
               return (
                 <button
                   type="button"
                   key={k}
                   className={`pd-stat os-metric${k === metric ? " active" : ""}`}
                   style={{ ["--c" as string]: m.color }}
-                  onClick={() => onMetricChange(k)}
+                  onClick={() => (isLate ? onOpenLate(current.userId) : onMetricChange(k))}
                 >
                   <div className="pd-stat-value">{v.toLocaleString("vi-VN")}</div>
-                  <div className="pd-stat-label">{m.label}</div>
+                  <div className="pd-stat-label">
+                    {m.label}
+                    {isLate ? " ›" : ""}
+                  </div>
                   <div className="os-metric-foot">
                     <span>TB đơn vị {fmt(a)}</span>
                     <span className="os-rank">
-                      #{ranks[k]}/{officers.length}
+                      {isLate ? "Xem chi tiết ›" : `#${ranks[k]}/${officers.length}`}
                     </span>
                   </div>
                 </button>
@@ -186,6 +195,12 @@ export default function OfficerStats<M extends string>({
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chọn khoảng dài hơn 1 tháng để xem diễn biến" />
             )}
           </div>
+
+          <CompletedWorkList
+            userId={current.userId}
+            period={period}
+            title={`Nhiệm vụ đã hoàn thành — ${current.name}`}
+          />
         </>
       )}
     </div>
