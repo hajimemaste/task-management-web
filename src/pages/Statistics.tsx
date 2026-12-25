@@ -24,7 +24,7 @@ import { useAuth } from "@/auth/AuthContext";
 import ReportExportModal from "@/components/ReportExportModal";
 import { useStatistics, type StatPeriod } from "@/hooks/useStatistics";
 import { matches } from "@/utils/format";
-import type { IUserStatistic } from "@/types";
+import type { IStatistics, IUserStatistic } from "@/types";
 
 const { Text } = Typography;
 
@@ -39,6 +39,15 @@ type Metric = keyof typeof METRICS;
 type Mode = StatPeriod["mode"];
 
 const sum = (rows: IUserStatistic[], f: (r: IUserStatistic) => number) => rows.reduce((s, r) => s + f(r), 0);
+const officersOf = (s: IStatistics) => s.result.filter((r) => !r.isMaster && r.role !== "dev");
+
+/** Tổng cấp đơn vị tính theo từng văn bản/hồ sơ (riêng Tham gia vụ việc cộng theo lượt cán bộ) */
+const UNIT_TOTALS: Partial<Record<Metric, (s: IStatistics) => number | undefined>> = {
+  hoso: (s) => s.totalHs,
+  thammuu: (s) => s.totalTask,
+  trehan: (s) => s.totalTreHan,
+};
+const totalOf = (s: IStatistics, k: Metric) => UNIT_TOTALS[k]?.(s) ?? sum(officersOf(s), METRICS[k].get);
 
 export default function Statistics() {
   const navigate = useNavigate();
@@ -67,7 +76,7 @@ export default function Statistics() {
         ? `năm ${year}`
         : `từ ${range[0].format("DD/MM/YYYY")} đến ${range[1].format("DD/MM/YYYY")}`;
 
-  const officers = useMemo(() => data.result.filter((r) => !r.isMaster && r.role !== "dev"), [data]);
+  const officers = useMemo(() => officersOf(data), [data]);
   const rows = useMemo(() => officers.filter((r) => matches(keyword, r.name)), [officers, keyword]);
 
   const def = METRICS[metric];
@@ -84,11 +93,12 @@ export default function Statistics() {
         .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, "vi")),
     [rows, def, user],
   );
-  const metricTotal = sum(officers, def.get);
+  const metricTotal = totalOf(data, metric);
+  const officerSum = sum(officers, def.get);
   const active = officers.filter((r) => def.get(r) > 0).length;
   const trend = useMemo(
-    () => points.map((p) => ({ label: p.label, value: sum(p.stats.result.filter((r) => !r.isMaster && r.role !== "dev"), def.get) })),
-    [points, def],
+    () => points.map((p) => ({ label: p.label, value: totalOf(p.stats, metric) })),
+    [points, metric],
   );
 
   const openProfile = (id: string) => (id === user?._id ? navigate("/settings") : setProfileId(id));
@@ -270,7 +280,7 @@ export default function Statistics() {
                 options={(Object.keys(METRICS) as Metric[]).map((k) => ({
                   value: k,
                   label: METRICS[k].label,
-                  count: loading ? undefined : sum(officers, METRICS[k].get),
+                  count: loading ? undefined : totalOf(data, k),
                   color: METRICS[k].color,
                 }))}
               />
@@ -308,7 +318,7 @@ export default function Statistics() {
                     </div>
                     <div className="mini-stat">
                       <div className="mini-stat-label">TB / cán bộ</div>
-                      <div className="mini-stat-value">{officers.length ? (metricTotal / officers.length).toFixed(1).replace(".", ",") : 0}</div>
+                      <div className="mini-stat-value">{officers.length ? (officerSum / officers.length).toFixed(1).replace(".", ",") : 0}</div>
                     </div>
                     <div className="mini-stat">
                       <div className="mini-stat-label">Cán bộ có số liệu</div>
