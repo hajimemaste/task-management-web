@@ -14,7 +14,7 @@ import {
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { autopsyApi, professionalApi, statsApi, taskApi, userApi } from "@/api";
-import { MetaTag, MonthSwitcher, PageHeader, StatCard, UserAvatar } from "@/components/common";
+import { MetaTag, PageHeader, StatCard, UserAvatar } from "@/components/common";
 import { HBarChart, TrendChart, RankList } from "@/components/charts";
 import { HeroRingCard, SplitBarCard } from "@/components/highlights";
 import { CASE_TYPE, DONE_PROGRESS, NOTIFICATION_TYPE, TASK_CATEGORY, TASK_STATUS, docsComplete } from "@/constants";
@@ -34,7 +34,7 @@ export default function Dashboard() {
       isAdmin || !user ? list : list.filter((i) => (i.officers || []).some((o) => refId(o as never) === user._id)),
     [isAdmin, user],
   );
-  const [month, setMonth] = useState(dayjs());
+  const [month] = useState(dayjs());
   const [rankBy, setRankBy] = useState<"hoso" | "nhiemvu" | "trehan">("hoso");
   const m = month.month() + 1;
   const y = month.year();
@@ -190,7 +190,6 @@ export default function Dashboard() {
             ? `Hôm nay ${dayjs().format("dddd, DD/MM/YYYY")}`
             : `Hôm nay ${dayjs().format("DD/MM/YYYY")}, bạn có ${d?.todayTasks ?? 0} nhiệm vụ cần hoàn thành`
         }
-        extra={<MonthSwitcher value={month} onChange={setMonth} />}
       />
 
       {isAdmin && (pendingUsers.data?.length || 0) > 0 && (

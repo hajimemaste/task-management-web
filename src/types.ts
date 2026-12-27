@@ -263,6 +263,7 @@ export interface IUserStatistic {
 
 export interface IStatistics {
   totalHs: number;
+  totalVuViec?: number;
   totalTask: number;
   totalTreHan?: number;
   result: IUserStatistic[];

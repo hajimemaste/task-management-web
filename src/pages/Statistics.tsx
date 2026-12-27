@@ -41,9 +41,10 @@ type Mode = StatPeriod["mode"];
 const sum = (rows: IUserStatistic[], f: (r: IUserStatistic) => number) => rows.reduce((s, r) => s + f(r), 0);
 const officersOf = (s: IStatistics) => s.result.filter((r) => !r.isMaster && r.role !== "dev");
 
-/** Tổng cấp đơn vị tính theo từng văn bản/hồ sơ (riêng Tham gia vụ việc cộng theo lượt cán bộ) */
+/** Tổng cấp đơn vị tính theo từng văn bản/hồ sơ */
 const UNIT_TOTALS: Partial<Record<Metric, (s: IStatistics) => number | undefined>> = {
   hoso: (s) => s.totalHs,
+  thamgia: (s) => s.totalVuViec,
   thammuu: (s) => s.totalTask,
   trehan: (s) => s.totalTreHan,
 };
@@ -208,7 +209,7 @@ export default function Statistics() {
         <Col xs={12} lg={6}>
           <StatCard
             label="Lượt tham gia vụ việc"
-            value={loading ? "…" : sum(officers, (r) => r.tongQuan.thamGiaVuViec)}
+            value={loading ? "…" : totalOf(data, "thamgia")}
             icon={<TeamOutlined />}
             color="#0EA5E9"
           />

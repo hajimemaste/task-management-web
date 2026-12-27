@@ -15,7 +15,7 @@ export interface MonthlyPoint {
   stats: IStatistics;
 }
 
-const EMPTY: IStatistics = { totalHs: 0, totalTask: 0, totalTreHan: 0, result: [] };
+const EMPTY: IStatistics = { totalHs: 0, totalVuViec: 0, totalTask: 0, totalTreHan: 0, result: [] };
 const MAX_MONTHS = 24;
 
 /** Các tháng (đầu tháng) từ a đến b */
@@ -33,10 +33,12 @@ const monthsBetween = (a: Dayjs, b: Dayjs) => {
 export const mergeStats = (list: IStatistics[]): IStatistics => {
   const users = new Map<string, IUserStatistic>();
   let totalHs = 0;
+  let totalVuViec = 0;
   let totalTask = 0;
   let totalTreHan = 0;
   list.forEach((s) => {
     totalHs += s.totalHs || 0;
+    totalVuViec += s.totalVuViec || 0;
     totalTask += s.totalTask || 0;
     totalTreHan += s.totalTreHan || 0;
     s.result.forEach((r) => {
@@ -48,7 +50,7 @@ export const mergeStats = (list: IStatistics[]): IStatistics => {
       (Object.keys(cur.tongQuan) as (keyof IUserStatistic["tongQuan"])[]).forEach((k) => (cur.tongQuan[k] = (cur.tongQuan[k] || 0) + (r.tongQuan[k] || 0)));
     });
   });
-  return { totalHs, totalTask, totalTreHan, result: [...users.values()] };
+  return { totalHs, totalVuViec, totalTask, totalTreHan, result: [...users.values()] };
 };
 
 /**
