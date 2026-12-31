@@ -1354,6 +1354,100 @@ body {
   align-items: center;
 }
 
+/* ---------- Thanh công cụ & Xem trước báo cáo động ---------- */
+.report-toolbar {
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.month-pick-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.month-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 575px) {
+  .month-pick-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.month-pick-pill {
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.month-pick-pill:hover {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+}
+
+.month-pick-pill.is-on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.report-preview-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.report-preview-header {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.report-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.report-summary-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.report-summary-label {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.report-summary-value {
+  margin-top: 2px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-total-row td {
+  background: color-mix(in srgb, var(--primary-soft) 70%, var(--surface)) !important;
+}
+
 /* ---------- Chip lọc trạng thái ---------- */
 .filter-chips {
   display: flex;

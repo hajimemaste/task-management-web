@@ -46,6 +46,7 @@ import { PageHeader, StatCard } from "@/components/common";
 import { ColumnBarChart } from "@/components/charts";
 import CaxConfigModal from "@/components/CaxConfigModal";
 import CaxEntryModal from "@/components/CaxEntryModal";
+import CaxExportModal from "@/components/CaxExportModal";
 import CaxUploadModal from "@/components/CaxUploadModal";
 import { useCatalog } from "@/hooks/useCatalog";
 import { PERIOD_OPTIONS } from "@/utils/reports";
@@ -109,6 +110,7 @@ export default function Cax() {
   const [configOpen, setConfigOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [entryOpen, setEntryOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   // Nhập tay trên bảng: draft = các ô đã sửa (khác số liệu đang lưu) của tháng/tuần đang xem
   const [editing, setEditing] = useState(false);
@@ -404,8 +406,8 @@ export default function Cax() {
             <Button icon={<DownloadOutlined />} onClick={() => download(false)} loading={busy} disabled={!r}>
               Tải file mẫu
             </Button>
-            <Button icon={<FileExcelOutlined />} onClick={() => download(true)} loading={busy} disabled={!r}>
-              Xuất Excel
+            <Button icon={<FileExcelOutlined />} onClick={() => setExportOpen(true)} disabled={!r}>
+              Xem trước & Xuất Excel
             </Button>
             {isAdmin && (
               <>
@@ -689,6 +691,17 @@ export default function Cax() {
             </Card>
           )}
         </>
+      )}
+
+      {r && (
+        <CaxExportModal
+          open={exportOpen}
+          onClose={() => setExportOpen(false)}
+          initialYear={year}
+          initialMonths={Array.from({ length: opt.to - opt.from + 1 }, (_, i) => opt.from + i + 1)}
+          initialWeeks={activeWeek ? [activeWeek] : []}
+          initialSource={source}
+        />
       )}
 
       {r && isAdmin && (

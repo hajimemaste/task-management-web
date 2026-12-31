@@ -57,22 +57,54 @@ export const DATE_FMT = "dd/mm/yyyy";
 export const MONEY_FMT = '#,##0" ₫"';
 
 const BRAND = "Đ1 - KNHT";
-const SYSTEM = "Hệ thống quản lý nhiệm vụ";
+const SYSTEM = "Hệ thống quản lý công tác & nhiệm vụ";
 const FONT = "Segoe UI";
 
+/** Bảng màu đồng bộ tông tím Đ1 - KNHT */
 const C = {
-  primary: "FF1F5EFF",
-  navy: "FF0F172A",
+  primary: "FF5B2EC4",
+  primaryDark: "FF3B1A8C",
+  primaryLight: "FF7C5CE0",
+  navy: "FF1E1B4B",
   text: "FF1E293B",
   muted: "FF64748B",
-  line: "FFE2E8F0",
-  zebra: "FFF6F8FC",
-  soft: "FFEEF3FF",
+  line: "FFDCE1EC",
+  zebra: "FFFAF9FE",
+  soft: "FFF3EFFD",
+  softDeep: "FFEDE9FE",
+  banner: "FFF7F5FF",
+  filterBg: "FFF8FAFC",
   white: "FFFFFFFF",
 };
 
+const KPI_ACCENTS = ["FF5B2EC4", "FF059669", "FFD97706", "FFDC2626", "FF0284C7", "FF7C3AED"];
+
 const thin = (argb = C.line) => ({ style: "thin" as const, color: { argb } });
 const allBorders = (argb = C.line) => ({ top: thin(argb), left: thin(argb), bottom: thin(argb), right: thin(argb) });
+
+/** Tô màu trạng thái tinh tế cho các cột tiến độ / trạng thái */
+const statusTone = (key: string, val: unknown): { color: string; fill: string; bold?: boolean } | null => {
+  if (typeof val !== "string" || !val) return null;
+  const k = key.toLowerCase();
+  if (!["status", "progress", "involvement"].includes(k)) return null;
+  const s = val.toLowerCase();
+  if (s.includes("hoàn thành") || s.includes("đã bàn giao") || s.includes("đã duyệt") || s.includes("đang hoạt động")) {
+    return { color: "FF047857", fill: "FFECFDF5", bold: true };
+  }
+  if (s.includes("quá hạn") || s.includes("trễ") || s.includes("huỷ") || s.includes("vô hiệu") || s.includes("từ chối")) {
+    return { color: "FFB91C1C", fill: "FFFEF2F2", bold: true };
+  }
+  if (s.includes("chờ") || s.includes("đang thực hiện")) {
+    return { color: "FFB45309", fill: "FFFFFBEB", bold: true };
+  }
+  if (s.includes("trực tiếp")) {
+    return { color: "FF4338CA", fill: "FFEEF2FF", bold: true };
+  }
+  if (s.includes("hỗ trợ")) {
+    return { color: "FF0369A1", fill: "FFF0F9FF" };
+  }
+  return null;
+};
 
 let logoCache: string | null = null;
 const loadLogo = async () => {
@@ -98,21 +130,35 @@ const put = (
   c1: number,
   c2: number,
   value: string | number,
-  style: { size?: number; bold?: boolean; italic?: boolean; color?: string; align?: "left" | "center" | "right"; fill?: string; wrap?: boolean },
+  style: {
+    size?: number;
+    bold?: boolean;
+    italic?: boolean;
+    color?: string;
+    align?: "left" | "center" | "right";
+    fill?: string;
+    wrap?: boolean;
+    indent?: number;
+  },
 ) => {
   if (c2 > c1) ws.mergeCells(row, c1, row, c2);
   const cell = ws.getCell(row, c1);
   cell.value = value;
   cell.font = { name: FONT, size: style.size ?? 10, bold: style.bold, italic: style.italic, color: { argb: style.color ?? C.text } };
-  cell.alignment = { horizontal: style.align ?? "left", vertical: "middle", wrapText: style.wrap };
-  if (style.fill) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: style.fill } };
+  cell.alignment = { horizontal: style.align ?? "left", vertical: "middle", wrapText: style.wrap, indent: style.indent };
+  if (style.fill) {
+    for (let k = c1; k <= c2; k++) {
+      ws.getCell(row, k).fill = { type: "pattern", pattern: "solid", fgColor: { argb: style.fill } };
+    }
+  }
   return cell;
 };
 
 /**
  * Xuất báo cáo Excel phía trình duyệt (exceljs tải lười để không làm nặng trang):
- * logo + tên đơn vị, thời gian/người xuất, tiêu đề, điều kiện lọc, khối tổng hợp,
- * bảng dữ liệu (tô xen kẽ, lọc nhanh, cố định tiêu đề), dòng tổng cộng và chữ ký.
+ * banner logo + thương hiệu tím Đ1-KNHT, thông tin xuất, tiêu đề, thanh điều kiện lọc,
+ * khối KPI có viền nhấn màu, bảng dữ liệu sắc nét (highlight trạng thái, xen kẽ, lọc nhanh, cố định tiêu đề),
+ * dòng tổng cộng chuẩn kế toán và khối chữ ký.
  */
 export const exportReport = async <T,>(r: ExcelReport<T>) => {
   const wb = await newWorkbook(r.title, r.author);
@@ -159,10 +205,11 @@ export const exportWorkbook = async (filename: string, title: string, sheets: Ex
 };
 
 const addReportSheet = async <T,>(wb: Workbook, r: Omit<ExcelReport<T>, "filename">) => {
-  const cols = [{ key: "__stt", header: "STT", width: 6, align: "center" as const, value: (_: T, i: number) => i + 1 }, ...r.columns];
+  const cols = [{ key: "__stt", header: "STT", width: 7.5, align: "center" as const, value: (_: T, i: number) => i + 1 }, ...r.columns];
   const N = Math.max(cols.length, 6);
   const ws = wb.addWorksheet(safeSheetName(wb, r.sheetName), {
     views: [{ showGridLines: false }],
+    properties: { tabColor: { argb: C.primary } },
     pageSetup: {
       paperSize: 9,
       orientation: "landscape",
@@ -170,64 +217,86 @@ const addReportSheet = async <T,>(wb: Workbook, r: Omit<ExcelReport<T>, "filenam
       fitToWidth: 1,
       fitToHeight: 0,
       horizontalCentered: true,
-      margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.25 },
+      margins: { left: 0.35, right: 0.35, top: 0.45, bottom: 0.55, header: 0.2, footer: 0.25 },
     },
     headerFooter: {
       oddFooter: `&L&"${FONT}"&8${BRAND} · ${SYSTEM}&R&"${FONT}"&8Trang &P / &N`,
     },
   });
-  cols.forEach((c, i) => (ws.getColumn(i + 1).width = c.width ?? 18));
+  cols.forEach((c, i) => (ws.getColumn(i + 1).width = Math.max(c.width ?? 18, i === 0 ? 7.5 : 10)));
   for (let i = cols.length + 1; i <= N; i++) ws.getColumn(i).width = 14;
 
-  // ---------- Đầu trang: logo · tên đơn vị · thời gian xuất ----------
+  // ---------- Đầu trang: banner nền tím nhạt · logo · thương hiệu · thông tin xuất ----------
   const now = dayjs();
+  [25, 19, 18].forEach((h, i) => {
+    ws.getRow(i + 1).height = h;
+    for (let c = 1; c <= N; c++) {
+      ws.getCell(i + 1, c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.banner } };
+    }
+  });
   const logo = await loadLogo();
   if (logo) {
     const id = wb.addImage({ base64: logo, extension: "png" });
-    ws.addImage(id, { tl: { col: 0.15, row: 0.15 }, ext: { width: 46, height: 56 }, editAs: "oneCell" });
+    ws.addImage(id, { tl: { col: 0.12, row: 0.16 }, ext: { width: 46, height: 56 }, editAs: "oneCell" });
   }
   const rightW = Math.min(3, Math.max(2, Math.floor(N / 3)));
   const leftEnd = N - rightW;
-  [24, 18, 18].forEach((h, i) => (ws.getRow(i + 1).height = h));
-  put(ws, 1, 2, leftEnd, BRAND, { size: 15, bold: true, color: C.primary });
-  put(ws, 2, 2, leftEnd, SYSTEM.toUpperCase(), { size: 9, bold: true, color: C.navy });
-  put(ws, 3, 2, leftEnd, "Báo cáo được xuất tự động từ hệ thống", { size: 8, italic: true, color: C.muted });
-  put(ws, 1, leftEnd + 1, N, `Ngày xuất: ${now.format("DD/MM/YYYY")}`, { size: 9, color: C.muted, align: "right" });
-  put(ws, 2, leftEnd + 1, N, `Lúc: ${now.format("HH:mm:ss")}`, { size: 9, color: C.muted, align: "right" });
-  if (r.author) put(ws, 3, leftEnd + 1, N, `Người xuất: ${r.author}`, { size: 9, bold: true, color: C.text, align: "right" });
-  // Vạch màu thương hiệu
-  ws.getRow(4).height = 6;
-  for (let c = 1; c <= N; c++) ws.getCell(4, c).border = { bottom: { style: "medium", color: { argb: C.primary } } };
+  put(ws, 1, 2, leftEnd, BRAND, { size: 15, bold: true, color: C.primaryDark, indent: 1 });
+  put(ws, 2, 2, leftEnd, SYSTEM.toUpperCase(), { size: 9, bold: true, color: C.navy, indent: 1 });
+  put(ws, 3, 2, leftEnd, "Báo cáo tổng hợp được kết xuất tự động từ hệ thống", { size: 8.5, italic: true, color: C.muted, indent: 1 });
+  put(ws, 1, leftEnd + 1, N, `Ngày xuất: ${now.format("DD/MM/YYYY")}`, { size: 9, color: C.muted, align: "right", indent: 1 });
+  put(ws, 2, leftEnd + 1, N, `Giờ xuất: ${now.format("HH:mm:ss")}`, { size: 9, color: C.muted, align: "right", indent: 1 });
+  if (r.author) put(ws, 3, leftEnd + 1, N, `Người lập: ${r.author}`, { size: 9.5, bold: true, color: C.navy, align: "right", indent: 1 });
+
+  // Vạch màu thương hiệu kép sắc nét
+  ws.getRow(4).height = 5;
+  for (let c = 1; c <= N; c++) {
+    ws.getCell(4, c).border = { top: { style: "medium", color: { argb: C.primary } } };
+  }
 
   // ---------- Tiêu đề ----------
-  let row = 6;
-  ws.getRow(row).height = 30;
-  put(ws, row, 1, N, r.title.toUpperCase(), { size: 17, bold: true, color: C.navy, align: "center" });
+  let row = 5;
+  ws.getRow(row).height = 34;
+  put(ws, row, 1, N, r.title.toUpperCase(), { size: 16, bold: true, color: C.navy, align: "center" });
   row++;
   if (r.subtitle) {
-    ws.getRow(row).height = 18;
-    put(ws, row, 1, N, r.subtitle, { size: 10, italic: true, color: C.muted, align: "center" });
+    ws.getRow(row).height = 20;
+    put(ws, row, 1, N, r.subtitle, { size: 10.5, italic: true, color: C.muted, align: "center" });
     row++;
   }
   if (r.filters?.length) {
     const text = r.filters.map((f) => `${f.label}: ${f.value}`).join("   •   ");
-    ws.getRow(row).height = Math.min(60, 16 * Math.ceil(text.length / 160));
-    put(ws, row, 1, N, `Điều kiện lọc — ${text}`, { size: 9, color: C.muted, align: "center", wrap: true });
+    ws.getRow(row).height = Math.min(64, Math.max(22, 16 * Math.ceil(text.length / 150) + 6));
+    put(ws, row, 1, N, `Điều kiện lọc:  ${text}`, {
+      size: 9,
+      color: C.text,
+      align: "center",
+      fill: C.filterBg,
+      wrap: true,
+    });
+    for (let c = 1; c <= N; c++) {
+      ws.getCell(row, c).border = {
+        top: thin(C.line),
+        bottom: thin(C.line),
+        left: c === 1 ? thin(C.line) : undefined,
+        right: c === N ? thin(C.line) : undefined,
+      };
+    }
     row++;
   }
+  ws.getRow(row).height = 10;
   row++;
 
-  // ---------- Khối tổng hợp ----------
+  // ---------- Khối tổng hợp KPI ----------
   const summary = (r.summary || []).slice(0, N);
   if (summary.length) {
-    // Chia các thẻ theo độ rộng thực của cột để các khối rộng gần bằng nhau
     const widths = Array.from({ length: N }, (_, i) => ws.getColumn(i + 1).width || 14);
     const totalW = widths.reduce((a, b) => a + b, 0);
     const bounds: [number, number][] = [];
     let start = 1;
     let acc = 0;
     summary.forEach((_, i) => {
-      const left = summary.length - i - 1; // số thẻ còn lại cần ít nhất 1 cột
+      const left = summary.length - i - 1;
       const target = (totalW * (i + 1)) / summary.length;
       let end = start;
       acc += widths[start - 1];
@@ -239,33 +308,47 @@ const addReportSheet = async <T,>(wb: Workbook, r: Omit<ExcelReport<T>, "filenam
       bounds.push([start, end]);
       start = end + 1;
     });
-    ws.getRow(row).height = 30;
+    ws.getRow(row).height = 32;
     ws.getRow(row + 1).height = 20;
     summary.forEach((s, i) => {
       const [c, c2] = bounds[i];
-      const v = put(ws, row, c, c2, s.value, { size: 16, bold: true, color: i === 0 ? C.primary : C.navy, align: "center", fill: C.soft });
+      const accent = KPI_ACCENTS[i % KPI_ACCENTS.length];
+      const v = put(ws, row, c, c2, s.value, { size: 17, bold: true, color: accent, align: "center", fill: C.soft });
       if (typeof s.value === "number") v.numFmt = "#,##0";
-      put(ws, row + 1, c, c2, s.label.toUpperCase(), { size: 8, bold: true, color: C.muted, align: "center", fill: C.soft, wrap: true });
-      // Đường kẻ trắng ngăn cách các thẻ
+      put(ws, row + 1, c, c2, s.label.toUpperCase(), { size: 8.5, bold: true, color: C.muted, align: "center", fill: C.soft, wrap: true });
       for (let k = c; k <= c2; k++) {
-        const side = { style: "thick" as const, color: { argb: C.white } };
-        ws.getCell(row, k).border = { left: k === c ? side : undefined, right: k === c2 ? side : undefined, top: side };
-        ws.getCell(row + 1, k).border = { left: k === c ? side : undefined, right: k === c2 ? side : undefined, bottom: side };
+        const gap = { style: "thick" as const, color: { argb: C.white } };
+        ws.getCell(row, k).border = {
+          top: { style: "medium", color: { argb: accent } },
+          left: k === c ? gap : undefined,
+          right: k === c2 ? gap : undefined,
+        };
+        ws.getCell(row + 1, k).border = {
+          bottom: thin(C.line),
+          left: k === c ? gap : undefined,
+          right: k === c2 ? gap : undefined,
+        };
       }
     });
+    ws.getRow(row + 2).height = 10;
     row += 3;
   }
 
   // ---------- Bảng dữ liệu ----------
   const headerRow = row;
-  ws.getRow(headerRow).height = 34;
+  ws.getRow(headerRow).height = 36;
   cols.forEach((c, i) => {
     const cell = ws.getCell(headerRow, i + 1);
     cell.value = c.header.toUpperCase();
-    cell.font = { name: FONT, size: 9, bold: true, color: { argb: C.white } };
+    cell.font = { name: FONT, size: 9.5, bold: true, color: { argb: C.white } };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.primary } };
     cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
-    cell.border = allBorders(C.primary);
+    cell.border = {
+      top: { style: "thin", color: { argb: C.primaryDark } },
+      bottom: { style: "medium", color: { argb: C.primaryDark } },
+      left: { style: "thin", color: { argb: i === 0 ? C.primaryDark : C.primaryLight } },
+      right: { style: "thin", color: { argb: i === cols.length - 1 ? C.primaryDark : C.primaryLight } },
+    };
   });
 
   r.rows.forEach((item, idx) => {
@@ -275,13 +358,27 @@ const addReportSheet = async <T,>(wb: Workbook, r: Omit<ExcelReport<T>, "filenam
       const v = c.value(item, idx);
       cell.value = v === undefined || v === null || v === "" ? (c.numFmt ? null : "") : v;
       if (c.numFmt) cell.numFmt = c.numFmt;
-      cell.font = { name: FONT, size: 10, color: { argb: C.text } };
-      cell.alignment = { vertical: "middle", horizontal: c.align ?? (c.numFmt ? "right" : "left"), wrapText: true, indent: c.align === "center" ? 0 : 1 };
+      const tone = statusTone(c.key, v);
+      cell.font = {
+        name: FONT,
+        size: 10,
+        bold: tone?.bold,
+        color: { argb: tone ? tone.color : C.text },
+      };
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: c.align ?? (c.numFmt ? "right" : "left"),
+        wrapText: true,
+        indent: c.align === "center" ? 0 : 1,
+      };
       cell.border = allBorders();
-      if (idx % 2 === 1) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.zebra } };
+      if (tone) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: tone.fill } };
+      } else if (idx % 2 === 1) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.zebra } };
+      }
     });
-    rr.getCell(1).font = { name: FONT, size: 9, color: { argb: C.muted } };
-    // Excel không tự giãn dòng khi mở file → ước lượng số dòng chữ của ô dài nhất
+    rr.getCell(1).font = { name: FONT, size: 9.5, color: { argb: C.muted } };
     const lines = Math.max(
       1,
       ...cols.map((c, i) => {
@@ -291,33 +388,48 @@ const addReportSheet = async <T,>(wb: Workbook, r: Omit<ExcelReport<T>, "filenam
         return v.split(/\r?\n/).reduce((n, part) => n + Math.max(1, Math.ceil(part.length / perLine)), 0);
       }),
     );
-    rr.height = Math.min(409, Math.max(24, (lines > 2 ? Math.ceil(lines * 1.08) + 1 : lines) * 14.5 + 10));
+    rr.height = Math.min(409, Math.max(26, (lines > 2 ? Math.ceil(lines * 1.08) + 1 : lines) * 15 + 10));
   });
 
   let last = headerRow + r.rows.length;
   if (!r.rows.length) {
     last++;
-    ws.getRow(last).height = 28;
-    put(ws, last, 1, cols.length, "Không có dữ liệu phù hợp với điều kiện lọc", { italic: true, color: C.muted, align: "center" });
+    ws.getRow(last).height = 32;
+    put(ws, last, 1, cols.length, "Không có dữ liệu phù hợp với điều kiện lọc", {
+      italic: true,
+      color: C.muted,
+      align: "center",
+      fill: C.filterBg,
+    });
+    for (let c = 1; c <= cols.length; c++) ws.getCell(last, c).border = allBorders();
   }
 
   // Dòng tổng cộng
   if (r.rows.length && cols.some((c) => c.total)) {
     last++;
     const tr = ws.getRow(last);
-    tr.height = 24;
+    tr.height = 28;
     cols.forEach((c, i) => {
       const cell = tr.getCell(i + 1);
       if (c.total === "sum") {
         cell.value = r.rows.reduce((s, item, idx) => s + (Number(c.value(item, idx)) || 0), 0);
         if (c.numFmt) cell.numFmt = c.numFmt;
       }
-      cell.font = { name: FONT, size: 10, bold: true, color: { argb: C.navy } };
-      cell.alignment = { vertical: "middle", horizontal: c.total ? (c.align ?? "right") : "left" };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.soft } };
-      cell.border = { ...allBorders(), top: { style: "medium", color: { argb: C.primary } } };
+      cell.font = { name: FONT, size: 10.5, bold: true, color: { argb: C.navy } };
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: c.total ? (c.align ?? "right") : "left",
+        indent: c.align === "center" ? 0 : 1,
+      };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: C.softDeep } };
+      cell.border = {
+        left: thin(C.line),
+        right: thin(C.line),
+        top: { style: "medium", color: { argb: C.primary } },
+        bottom: { style: "double", color: { argb: C.primary } },
+      };
     });
-    tr.getCell(2).value = "TỔNG CỘNG";
+    tr.getCell(Math.min(2, cols.length)).value = "TỔNG CỘNG";
   }
 
   if (r.rows.length) ws.autoFilter = { from: { row: headerRow, column: 1 }, to: { row: headerRow + r.rows.length, column: cols.length } };
@@ -326,15 +438,28 @@ const addReportSheet = async <T,>(wb: Workbook, r: Omit<ExcelReport<T>, "filenam
 
   // ---------- Ghi chú & chữ ký ----------
   row = last + 2;
-  put(ws, row, 1, Math.max(1, leftEnd - 1), `Tổng số: ${r.rows.length} dòng dữ liệu`, { size: 9, italic: true, color: C.muted });
+  ws.getRow(row).height = 20;
+  put(ws, row, 1, Math.max(1, leftEnd - 1), `Tổng cộng: ${r.rows.length} dòng dữ liệu · Xuất từ hệ thống ${BRAND}`, {
+    size: 9,
+    italic: true,
+    color: C.muted,
+  });
   if (r.signature !== false) {
     const sc = Math.max(1, N - 2);
-    put(ws, row, sc, N, `Ngày ${now.format("DD")} tháng ${now.format("MM")} năm ${now.format("YYYY")}`, { size: 10, italic: true, align: "center" });
-    put(ws, row + 1, sc, N, "NGƯỜI LẬP BIỂU", { size: 10, bold: true, align: "center", color: C.navy });
-    put(ws, row + 2, sc, N, "(Ký, ghi rõ họ tên)", { size: 8, italic: true, align: "center", color: C.muted });
-    if (r.author) put(ws, row + 6, sc, N, r.author, { size: 10, bold: true, align: "center", color: C.navy });
+    put(ws, row, sc, N, `Ngày ${now.format("DD")} tháng ${now.format("MM")} năm ${now.format("YYYY")}`, {
+      size: 10,
+      italic: true,
+      align: "center",
+      color: C.text,
+    });
+    ws.getRow(row + 1).height = 20;
+    put(ws, row + 1, sc, N, "NGƯỜI LẬP BIỂU", { size: 10.5, bold: true, align: "center", color: C.navy });
+    ws.getRow(row + 2).height = 17;
+    put(ws, row + 2, sc, N, "(Ký, ghi rõ họ tên)", { size: 8.5, italic: true, align: "center", color: C.muted });
+    for (let k = 3; k <= 5; k++) ws.getRow(row + k).height = 18;
+    ws.getRow(row + 6).height = 22;
+    if (r.author) put(ws, row + 6, sc, N, r.author, { size: 10.5, bold: true, align: "center", color: C.navy });
   }
-
 };
 
 /** Tên file an toàn: bỏ dấu & ký tự lạ */

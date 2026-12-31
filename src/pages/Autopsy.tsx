@@ -49,7 +49,7 @@ import { AUTOPSY_FORM, COORDINATING_UNIT, OPTIONS, PAYMENT_DOCS, TIME_CATEGORY, 
 import { useActiveUsers } from "@/hooks/useUsers";
 import { useArchive } from "@/hooks/useArchive";
 import { autopsyColumns, splitNames } from "@/utils/reportColumns";
-import ExportExcelModal, { dayFilter, monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
+import ExportExcelModal, { dayFilter, monthsInValues, type ExportValues } from "@/components/ExportExcelModal";
 import { fmtDate, fmtMoney, matches, toNoonISO } from "@/utils/format";
 import { useAuth } from "@/auth/AuthContext";
 import CaseDetailDrawer, { textOr, type DetailRow } from "@/components/CaseDetailDrawer";
@@ -205,7 +205,7 @@ function AutopsyMonth() {
 
   const loadExport = async (v: ExportValues) => {
     const list = await Promise.all(
-      monthsInRange(v.range as [Dayjs, Dayjs]).map(({ m, y }) =>
+      monthsInValues(v).map(({ m, y }) =>
         autopsyApi.filter({
           month: m,
           year: y,
@@ -530,6 +530,7 @@ function AutopsyMonth() {
         open={exporting}
         onClose={() => setExporting(false)}
         name="Pháp y"
+        templateModule="PY"
         defaultTitle="Báo cáo công tác pháp y"
         fields={[
           { name: "range", label: "Kỳ báo cáo (theo ngày khám nghiệm)", type: "monthRange" },

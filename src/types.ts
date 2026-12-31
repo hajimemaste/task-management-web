@@ -431,3 +431,16 @@ export interface ICompletedWorkItem {
   caseMonth?: number;
   caseYear?: number;
 }
+
+export type ReportTemplateModule = "TM" | "GD" | "CM" | "PY" | "CAX" | "USERS" | "REPORT";
+
+export interface IReportTemplate {
+  _id: string;
+  module: ReportTemplateModule;
+  name: string;
+  config: Record<string, unknown>;
+  createdBy?: IUserRef | string;
+  updatedBy?: IUserRef | string;
+  createdAt?: string;
+  updatedAt?: string;
+}

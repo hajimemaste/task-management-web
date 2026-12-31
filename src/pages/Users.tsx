@@ -333,6 +333,7 @@ export default function Users() {
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         name="Tài khoản"
+        templateModule="USERS"
         defaultTitle="Danh sách tài khoản cán bộ"
         fields={[
           { name: "status", label: "Trạng thái", type: "multi", options: OPTIONS.accountStatus },

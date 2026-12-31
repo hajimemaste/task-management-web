@@ -51,7 +51,7 @@ import { useArchive } from "@/hooks/useArchive";
 import { useCatalog } from "@/hooks/useCatalog";
 import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
 import { professionalColumns, recordNames } from "@/utils/reportColumns";
-import ExportExcelModal, { dayFilter, monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
+import ExportExcelModal, { dayFilter, monthsInValues, type ExportValues } from "@/components/ExportExcelModal";
 import { fmtDate, matches, refId, toNoonISO } from "@/utils/format";
 import { useAuth } from "@/auth/AuthContext";
 import CaseDetailDrawer, { textOr, type DetailRow } from "@/components/CaseDetailDrawer";
@@ -100,6 +100,7 @@ function ProfessionalMonth() {
   const [deadlineFor, setDeadlineFor] = useState<IProfessionalItem | null>(null);
   const [exporting, setExporting] = useState(false); // popup xuất Excel
   const { options: userOptions } = useActiveUsers();
+  const catalog = useCatalog();
   const nameMap = useUserNameMap();
   const columnsForExport = useMemo(() => professionalColumns(nameMap), [nameMap]);
 
@@ -185,7 +186,7 @@ function ProfessionalMonth() {
 
   const loadExport = async (v: ExportValues) => {
     const list = await Promise.all(
-      monthsInRange(v.range as [Dayjs, Dayjs]).map(({ m, y }) =>
+      monthsInValues(v).map(({ m, y }) =>
         professionalApi.filter({
           month: m,
           year: y,
@@ -198,9 +199,15 @@ function ProfessionalMonth() {
       ),
     );
     const inDays = dayFilter(v);
+    const wards = (v.wards as string[]) || [];
+    const involvements = (v.involvements as string[]) || [];
+    const procedures = (v.procedures as string[]) || [];
     return list
       .flat()
       .filter((i) => inDays(i.workDate))
+      .filter((i) => !wards.length || (!!i.ward && wards.includes(i.ward)))
+      .filter((i) => !involvements.length || (!!i.involvement && involvements.includes(i.involvement)))
+      .filter((i) => !procedures.length || (i.procedures || []).some((p) => procedures.includes(p)))
       .sort((a, b) => dayjs(a.workDate).valueOf() - dayjs(b.workDate).valueOf());
   };
 
@@ -498,12 +505,16 @@ function ProfessionalMonth() {
         open={exporting}
         onClose={() => setExporting(false)}
         name="Chuyên môn"
+        templateModule="CM"
         defaultTitle="Báo cáo công tác chuyên môn"
         fields={[
           { name: "range", label: "Kỳ báo cáo (theo ngày làm)", type: "monthRange" },
           { name: "caseTypes", label: "Loại vụ việc", type: "multi", options: OPTIONS.caseTypeSelectable },
           { name: "progressList", label: "Tiến độ", type: "multi", options: OPTIONS.caseProgress },
           { name: "officerIds", label: "Cán bộ thực hiện", type: "multi", options: userOptions },
+          { name: "wards", label: "Địa bàn (Phường/xã)", type: "multi", options: catalog.wards.map((w) => ({ value: w, label: w })) },
+          { name: "involvements", label: "Hỗ trợ / Trực tiếp", type: "multi", options: OPTIONS.caseInvolvement },
+          { name: "procedures", label: "Thủ tục thực hiện", type: "multi", options: OPTIONS.procedure },
           {
             name: "hasImages",
             label: "Hình ảnh",

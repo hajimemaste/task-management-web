@@ -31,7 +31,7 @@ import {
   MoreOutlined,
   PlusOutlined,
   SearchOutlined, AppstoreOutlined, UserOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
-import dayjs, { type Dayjs } from "dayjs";
+import dayjs from "dayjs";
 import { dropboxApi, taskApi } from "@/api";
 import { getErrorMessage } from "@/api/http";
 import { FilterChips, MetaTag, MonthSwitcher, PageHeader, UserAvatar, stackColumns, POPUP_FIT } from "@/components/common";
@@ -41,7 +41,7 @@ import { ASSIGNMENT_STATUS, OPTIONS, TASK_CATEGORY, TASK_LEVEL, TASK_MODULE, TAS
 import { useActiveUsers, useUserNameMap } from "@/hooks/useUsers";
 import { fmtDate, fmtDateTime, matches, refId, refName } from "@/utils/format";
 import { taskColumns } from "@/utils/reportColumns";
-import ExportExcelModal, { dayFilter, monthsInRange, type ExportValues } from "@/components/ExportExcelModal";
+import ExportExcelModal, { dayFilter, monthsInValues, type ExportValues } from "@/components/ExportExcelModal";
 import { useArchive } from "@/hooks/useArchive";
 import { useAuth } from "@/auth/AuthContext";
 import type { ITask, TaskModule, TaskStatus } from "@/types";
@@ -233,7 +233,7 @@ export default function Tasks({ module = "TM" }: { module?: TaskModule }) {
   const exportColumns = useMemo(() => taskColumns(module, nameMap), [module, nameMap]);
   const loadExport = async (v: ExportValues) => {
     const lists = await Promise.all(
-      monthsInRange(v.range as [Dayjs, Dayjs]).map(({ m, y }) => (isAdmin ? taskApi.all(m, y, module) : taskApi.mine(m, y, module))),
+      monthsInValues(v).map(({ m, y }) => (isAdmin ? taskApi.all(m, y, module) : taskApi.mine(m, y, module))),
     );
     const statuses = (v.status as string[]) || [];
     const categories = (v.category as string[]) || [];
@@ -516,6 +516,7 @@ export default function Tasks({ module = "TM" }: { module?: TaskModule }) {
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         name={TASK_MODULE[module].label}
+        templateModule={module}
         defaultTitle={isGd ? "Báo cáo công tác trợ lý giám định" : "Báo cáo công tác tham mưu, tổng hợp"}
         fields={[
           { name: "range", label: "Kỳ báo cáo (theo hạn hoàn thành)", type: "monthRange" },

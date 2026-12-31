@@ -17,7 +17,9 @@ import type {
   IProfessionalItem,
   IStatistics,
   IStatPoint,
+  IReportTemplate,
   ITask,
+  ReportTemplateModule,
   ITaskPayload,
   TaskModule,
   IUser,
@@ -318,4 +320,15 @@ export const dropboxApi = {
   rename: (from: string, to: string) => http.put("/api/dropbox/rename", { from, to }),
   /** Backend luôn tạo dưới /app/<folderName> */
   createFolder: (folderName: string) => http.post("/api/dropbox/create-folder", { folderName }),
+};
+
+// ================= MẪU BÁO CÁO ĐỘNG =================
+export const reportTemplateApi = {
+  list: (module: ReportTemplateModule) =>
+    http.get<Wrapped<IReportTemplate[]>>("/api/report-templates", { params: { module } }).then((r) => r.data),
+  create: (module: ReportTemplateModule, name: string, config: Record<string, unknown>) =>
+    http.post<Wrapped<IReportTemplate>>("/api/report-templates", { module, name, config }).then((r) => r.data),
+  update: (id: string, body: { name?: string; config?: Record<string, unknown> }) =>
+    http.put<Wrapped<IReportTemplate>>(`/api/report-templates/${id}`, body).then((r) => r.data),
+  remove: (id: string) => http.delete(`/api/report-templates/${id}`),
 };
